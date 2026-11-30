@@ -1,0 +1,51 @@
+name: probe
+on:
+  push:
+    branches: [card2028-verify]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -C target-feature=+crt-static
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: measure
+      - uses: LABSN/sound-ci-helpers@9df0c7029878c4491796f328e463bb45a6e9979e
+      - run: choco install ffmpeg -y --no-progress
+      - run: cargo build --release --locked -p quickcam
+      - run: |
+          New-Item -ItemType Directory -Force out\probe | Out-Null
+          $folder = (Resolve-Path out\probe).Path
+          foreach ($what in "probe", "sound") {
+            $p = Start-Process target\release\quickcam.exe -ArgumentList "--measure", "`"$folder`"", $what -PassThru -RedirectStandardError "$folder\$what.stderr.txt"
+            $null = $p.Handle
+            if (-not $p.WaitForExit(120000)) { $p.Kill() }
+            "$what exit $($p.ExitCode)"
+            Get-Content "$folder\$what.stderr.txt"
+          }
+          Get-Content "$folder\sound-flashes.json"
+          @'
+          import sys, pathlib
+          sys.path.insert(0, "scripts/measure")
+          import analyze
+          folder = pathlib.Path(sys.argv[1])
+          for name in ("probe-audio", "probe-silent", "probe-dense", "sound"):
+              path = folder / f"{name}.mp4"
+              print(name, [round(t) for t in analyze.flash_onsets(path)])
+          print(analyze.volume(folder / "sound.mp4"))
+          '@ | Set-Content probe.py
+          python probe.py $folder
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: probe
+          path: out/probe/

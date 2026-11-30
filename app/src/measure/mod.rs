@@ -4,6 +4,7 @@
 
 mod display;
 mod memory;
+mod probe;
 mod sound;
 
 use std::ffi::OsString;
@@ -37,6 +38,7 @@ pub fn run(folder: &Path, arguments: Vec<OsString>) -> Result<()> {
     fs::create_dir_all(folder)?;
     let arguments = strings(arguments);
     match argument(&arguments, 0)? {
+        "probe" => probe::run(folder),
         "sound" => finish(folder, "sound", |report| sound::run(folder, report)),
         "memory" => {
             let seconds: u64 = argument(&arguments, 1)?.parse()?;
