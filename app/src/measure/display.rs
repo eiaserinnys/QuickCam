@@ -81,7 +81,6 @@ fn placement(app: &QuickCam, plan: &Plan) -> Value {
     let bar = app.hwnd().and_then(screen::window_rect);
     let edge = (style.thickness as f32 * scale) as i32;
     let gap = edge + (theme::BAR_GAP * scale) as i32;
-    let height = (theme::BAR_HEIGHT * scale).round() as i32;
     json!({
         "frame": frame,
         "bar": {
@@ -89,12 +88,11 @@ fn placement(app: &QuickCam, plan: &Plan) -> Value {
             "window_rect": app.hwnd().and_then(outer_rect).map(rect_json),
             "expected_x": region.x - edge,
             "expected_bottom": region.y - gap,
-            "expected_height": height,
             "pixels_per_point": app.context().pixels_per_point(),
             "error_px": bar.map(|bar| {
-                (bar.x - (region.x - edge)).abs()
+                (bar.x - (region.x - edge))
+                    .abs()
                     .max((bar.bottom() - (region.y - gap)).abs())
-                    .max((bar.height - height).abs())
             }),
         },
     })

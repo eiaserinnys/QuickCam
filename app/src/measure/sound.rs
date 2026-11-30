@@ -59,6 +59,7 @@ pub fn run(folder: &Path, report: &mut Report) -> Result<()> {
     wait_until(first_us - 500_000);
     let start_us = now_us();
     let recorder = Recorder::start(Target::Region(region), FPS, true, &work)?;
+    report.insert("start_call_ms".into(), json!((now_us() - start_us) / 1000));
     wait_until(first_us + 3_500_000);
     let pause_us = now_us();
     recorder.pause();

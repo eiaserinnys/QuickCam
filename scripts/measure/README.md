@@ -3,6 +3,7 @@
 GitHub Actions의 `measure` 잡이 돌립니다. 화면 해상도와 배율을 바꾸고 가상 장치 드라이버를 설치하므로 일상으로 쓰는 PC에서는 돌리지 않습니다.
 
 ```powershell
+pwsh scripts/measure/audio.ps1
 python scripts/measure/analyze_check.py
 pwsh scripts/measure/run.ps1 -Out out\measure
 ```
@@ -11,7 +12,7 @@ pwsh scripts/measure/run.ps1 -Out out\measure
 
 | 것 | 방법 |
 |---|---|
-| 가상 소리 장치(기본 출력) | `LABSN/sound-ci-helpers`(VB-CABLE) |
+| 가상 소리 장치(기본 출력) | `audio.ps1`: Virtual Audio Driver(MIT). VB-CABLE은 이 러너에서 루프백이 조용합니다 |
 | 1920x1080, 두 번째 모니터 | `displays.ps1`: `ChangeDisplaySettingsEx`, Amyuni `usbmmidd` |
 | 모니터별 150% 배율 | `Display.cs`: 설정 앱이 쓰는 `DisplayConfigSetDeviceInfo` 형식. 로그오프 없이 적용됩니다 |
 | `ffmpeg`, `ffprobe` | 측정에만 씁니다. 앱과 배포물에는 넣지 않습니다 |

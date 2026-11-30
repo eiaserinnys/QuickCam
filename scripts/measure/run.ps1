@@ -1,5 +1,5 @@
 # CI의 windows-latest 전용. 화면 설정을 바꾸고 가상 장치로 퀵캠의 녹화와 저장을 잰다.
-# 먼저 가상 소리 장치(LABSN/sound-ci-helpers)와 ffmpeg가 있어야 한다. scripts/measure/README.md 참고.
+# 먼저 audio.ps1로 가상 소리 장치를 설치하고 ffmpeg가 있어야 한다. scripts/measure/README.md 참고.
 param(
     [string]$Out = "out\measure",
     [string]$Exe = "target\release\quickcam.exe"

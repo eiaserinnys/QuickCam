@@ -97,9 +97,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
+        with:
+          # 측정이 기준을 넘겨 실패해도 다음 번 빌드를 짧게 한다.
+          cache-on-failure: true
 
-      - name: 가상 소리 장치(VB-CABLE)
-        uses: LABSN/sound-ci-helpers@9df0c7029878c4491796f328e463bb45a6e9979e
+      - name: 가상 소리 장치
+        timeout-minutes: 5
+        run: ./scripts/measure/audio.ps1
 
       - name: ffmpeg(측정 도구)
         timeout-minutes: 8
