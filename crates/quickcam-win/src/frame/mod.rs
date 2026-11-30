@@ -415,7 +415,7 @@ unsafe extern "system" fn procedure(
                 state
                     .drag
                     .as_ref()
-                    .map(|drag| dragged_region(drag, cursor_position()))
+                    .map(|drag| dragged_region(drag, cursor_position(), state.region))
                     .filter(|&region| region != state.region)
             })
             .flatten();

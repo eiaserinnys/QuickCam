@@ -9,15 +9,16 @@ use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, CreateCompatibleDC, CreateDIBSection,
-    CreateRoundRectRgn, DIB_RGB_COLORS, DeleteDC, DeleteObject, EnumDisplayMonitors, GetDC,
-    GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, ReleaseDC, SRCCOPY, SelectObject, SetWindowRgn,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, ClientToScreen, CreateCompatibleDC,
+    CreateDIBSection, CreateRoundRectRgn, DIB_RGB_COLORS, DeleteDC, DeleteObject,
+    EnumDisplayMonitors, GetDC, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, ReleaseDC, SRCCOPY,
+    SelectObject, SetWindowRgn,
 };
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetSystemMetrics, GetWindowRect, GetWindowTextW,
+    EnumWindows, GetClassNameW, GetCursorPos, GetSystemMetrics, GetWindowRect, GetWindowTextW,
     GetWindowThreadProcessId, HWND_TOPMOST, IsIconic, IsWindow, IsWindowVisible,
     MONITORINFOF_PRIMARY, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
     SM_YVIRTUALSCREEN, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
@@ -131,6 +132,15 @@ pub fn monitor_for(rect: Rect) -> Result<Monitor> {
         .filter(|monitor| monitor.rect.overlap(rect) > 0)
         .max_by_key(|monitor| monitor.rect.overlap(rect))
         .map_or_else(primary_monitor, Ok)
+}
+
+/// 끌어 옮긴 곳이 놓일 모니터. 어느 화면에도 걸치지 않게 멀리 끌면 지금 있는 모니터다.
+/// 주 모니터로 튀지 않는다.
+pub fn monitor_for_drag(dragged: Rect, current: Rect) -> Result<Monitor> {
+    let on_screen = monitors()
+        .iter()
+        .any(|monitor| monitor.rect.overlap(dragged) > 0);
+    monitor_for(if on_screen { dragged } else { current })
 }
 
 pub fn virtual_screen() -> Rect {
@@ -356,6 +366,21 @@ pub fn set_capture_excluded(hwnd: isize, excluded: bool) -> bool {
         WDA_NONE
     };
     unsafe { SetWindowDisplayAffinity(handle(hwnd), affinity) }.is_ok()
+}
+
+/// 창 안쪽 왼쪽 위의 화면 좌표.
+pub fn client_origin(hwnd: isize) -> Option<(i32, i32)> {
+    let mut point = POINT::default();
+    unsafe { ClientToScreen(handle(hwnd), &mut point) }
+        .as_bool()
+        .then_some((point.x, point.y))
+}
+
+/// 마우스 커서의 화면 좌표.
+pub fn cursor_position() -> (i32, i32) {
+    let mut point = POINT::default();
+    let _ = unsafe { GetCursorPos(&mut point) };
+    (point.x, point.y)
 }
 
 pub fn move_window(hwnd: isize, x: i32, y: i32) {

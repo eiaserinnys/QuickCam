@@ -9,6 +9,7 @@ $env:PYTHONUTF8 = "1"
 New-Item -ItemType Directory -Force $Out | Out-Null
 $folder = (Resolve-Path $Out).Path
 $displayCases = @()
+$dragCases = @()
 
 function Measure-QuickCam([string]$Name, [string[]]$Arguments, [int]$TimeoutSec) {
     Write-Host "== $Name"
@@ -38,6 +39,12 @@ function Measure-Display([string]$Config, [string]$Monitor, [string]$Kind) {
     Measure-QuickCam $name @("display", $Config, $Monitor, $Kind) 90
 }
 
+function Measure-Drag([string]$Config, [string]$Monitor) {
+    $name = "drag-$Config-$Monitor"
+    $script:dragCases += $name
+    Measure-QuickCam $name @("drag", $Config, $Monitor) 120
+}
+
 # A: 주 모니터 100%, 두 번째 모니터 150%(오른쪽).
 Set-Screens "A" 100 150 "right"
 @{
@@ -60,12 +67,17 @@ $encodeCases | Set-Content "$folder\encode-cases.txt" -Encoding utf8
 Measure-Display "A" "primary" "region"
 Measure-Display "A" "second" "region"
 Measure-Display "A" "second" "window"
+Measure-Drag "A" "primary"
+Measure-Drag "A" "second"
 
 # B: 주 모니터 150%, 두 번째 모니터 100%(왼쪽, 음수 좌표).
 Set-Screens "B" 150 100 "left"
 Measure-Display "B" "primary" "region"
 Measure-Display "B" "second" "region"
+Measure-Drag "B" "primary"
+Measure-Drag "B" "second"
 
 $displayCases | Set-Content "$folder\display-cases.txt" -Encoding utf8
+$dragCases | Set-Content "$folder\drag-cases.txt" -Encoding utf8
 python (Join-Path $PSScriptRoot "analyze.py") $folder
 if ($LASTEXITCODE -ne 0) { throw "측정 판정 실패 (report.json의 failures)" }

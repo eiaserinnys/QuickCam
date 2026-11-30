@@ -54,7 +54,7 @@ pub(super) const SINGLE: Sample = Sample {
 };
 
 /// 1000×680 창에서 640×360 그림이 놓이는 자리와 배율. 끌기 좌표를 원본 화소로 맞춰 본다.
-const IMAGE_ORIGIN: Pos2 = pos2(216.0, 178.0);
+const IMAGE_ORIGIN: Pos2 = pos2(216.0, 182.0);
 const IMAGE_SCALE: f32 = 0.9;
 
 /// 화면 녹화처럼 창 모양에 프레임마다 옮겨 가는 칸이 있는 그림.

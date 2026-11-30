@@ -1,8 +1,9 @@
 //! `--measure`와 `--testbed`: CI 러너에서 소리와 영상의 어긋남, mp4 저장의 메모리와
-//! 큰 크기, 배율과 여러 모니터의 좌표를 잰다. 녹화, 고르기 덮개, 저장은 앱이 쓰는 것을 그대로 쓴다.
+//! 큰 크기, 배율과 여러 모니터의 좌표, 조작 막대 끌기를 잰다. 녹화, 고르기 덮개, 저장은 앱이 쓰는 것을 그대로 쓴다.
 //! 판정은 `scripts/measure/analyze.py`가 한다.
 
 mod display;
+mod drag;
 mod encode;
 mod memory;
 mod sound;
@@ -59,6 +60,14 @@ pub fn run(folder: &Path, arguments: Vec<OsString>) -> Result<()> {
             let name = format!("display-{config}-{monitor}-{kind}");
             finish(folder, &name, |report| {
                 display::run(folder, &name, monitor, kind, report)
+            })
+        }
+        "drag" => {
+            let config = argument(&arguments, 1)?;
+            let monitor = argument(&arguments, 2)?;
+            let name = format!("drag-{config}-{monitor}");
+            finish(folder, &name, |report| {
+                drag::run(folder, &name, monitor, report)
             })
         }
         other => bail!("모르는 측정: {other}"),

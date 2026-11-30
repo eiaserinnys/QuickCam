@@ -12,7 +12,7 @@ use quickcam_win::overlay::{self, PickMode, Picked};
 use quickcam_win::{AudioStatus, Recorder, Rect, Target, screen};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-use crate::bar::{self, BarAction, BarFocus, BarMode, BarModel};
+use crate::bar::{BarAction, BarFocus, BarMode, BarModel};
 use crate::editor::EditSession;
 use crate::save_session::SaveSession;
 use crate::save_view;
@@ -22,7 +22,7 @@ use crate::theme;
 mod placement;
 mod review;
 
-use placement::initial_region;
+use placement::{BarDrag, BarSide, initial_region};
 
 const DEFAULT_FPS: u32 = 30;
 
@@ -49,6 +49,13 @@ pub struct QuickCam {
     mode: Mode,
     /// 막대나 창을 놓은 자리.
     placed: Option<(i32, i32)>,
+    /// 마지막으로 그린 막대의 크기(pt).
+    bar_size: egui::Vec2,
+    /// 막대를 놓은 쪽.
+    side: BarSide,
+    /// 끌어 옮긴 뒤에도 지키는 쪽.
+    bar_side: Option<BarSide>,
+    bar_drag: Option<BarDrag>,
     /// 둥글게 자른 막대 창의 크기.
     shaped: Option<(i32, i32)>,
     minimized: bool,
@@ -78,6 +85,7 @@ impl QuickCam {
             size_text: size_text(region),
             fps: DEFAULT_FPS,
             audio: true,
+            movable: true,
             focus: Some(BarFocus::Record),
         };
         Ok(Self {
@@ -91,6 +99,10 @@ impl QuickCam {
             bar,
             mode: Mode::Ready,
             placed: None,
+            bar_size: egui::Vec2::ZERO,
+            side: BarSide::Above,
+            bar_side: None,
+            bar_drag: None,
             shaped: None,
             minimized: false,
             visual_check: script.is_some(),
@@ -186,7 +198,15 @@ impl QuickCam {
             self.show_region(region);
         }
         self.bar.window_target = matches!(target, Target::Window(_));
+        if self.bar.window_target {
+            self.bar_side = None;
+        }
         self.frame.set_target(target);
+    }
+
+    /// 실제 조건 측정과 시각 검수가 녹화할 곳을 정한다.
+    pub fn use_target(&mut self, target: Target) {
+        self.set_target(target);
     }
 
     fn show_region(&mut self, region: Rect) {
@@ -336,6 +356,9 @@ impl QuickCam {
                 self.bar.focus = Some(BarFocus::Record);
             }
             BarAction::Close => self.send(ViewportCommand::Close),
+            BarAction::MoveStart { pressed } => self.start_bar_drag(pressed),
+            BarAction::Move => self.drag_bar(),
+            BarAction::MoveEnd => self.end_bar_drag(),
         }
     }
 
@@ -450,15 +473,7 @@ impl eframe::App for QuickCam {
                     self.save_action(action, window);
                 }
             }
-            _ => {
-                let (size, actions) = bar::show(ui, &mut self.bar);
-                self.fit(size);
-                self.place_bar(size);
-                self.round_bar();
-                for action in actions {
-                    self.bar_action(action);
-                }
-            }
+            _ => self.show_bar(ui),
         }
     }
 }

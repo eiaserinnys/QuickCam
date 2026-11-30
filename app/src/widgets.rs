@@ -1,31 +1,19 @@
 //! 알약 단추, 아이콘 단추, 세그먼트, 스위치, 숫자 칸, 프레임 목록 줄, 재생 줄.
 
+use egui::text::LayoutJob;
 use egui::{
-    Align, Align2, Color32, CornerRadius, Layout, Rect, Response, Role, Sense, Stroke, StrokeKind,
-    TextureHandle, Ui, WidgetInfo, pos2, vec2,
+    Align, Align2, Color32, CornerRadius, FontId, Layout, Pos2, Rect, Response, Role, Sense,
+    Stroke, StrokeKind, TextureHandle, Ui, WidgetInfo, pos2, vec2,
 };
 
+pub use crate::icons::Icon;
+use crate::icons::paint_icon;
 use crate::theme;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Primary,
     Secondary,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Icon {
-    Record,
-    Pause,
-    Play,
-    Stop,
-    Close,
-    Undo,
-    Redo,
-    First,
-    Previous,
-    Next,
-    Last,
 }
 
 fn focus_ring(ui: &Ui, response: &Response, rect: Rect, radius: CornerRadius, color: Color32) {
@@ -36,94 +24,6 @@ fn focus_ring(ui: &Ui, response: &Response, rect: Rect, radius: CornerRadius, co
             Stroke::new(theme::FOCUS_STROKE, color),
             StrokeKind::Inside,
         );
-    }
-}
-
-fn paint_icon(ui: &Ui, icon: Icon, rect: Rect, color: Color32) {
-    let painter = ui.painter();
-    let stroke = Stroke::new(theme::FOCUS_STROKE, color);
-    match icon {
-        Icon::Record => {
-            painter.circle_filled(rect.center(), rect.width() / 2.0, color);
-        }
-        Icon::Stop => {
-            painter.rect_filled(rect.shrink(1.0), CornerRadius::same(2), color);
-        }
-        Icon::Pause => {
-            let bar = vec2(rect.width() / 3.0, rect.height());
-            for left in [rect.left(), rect.right() - bar.x] {
-                painter.rect_filled(
-                    Rect::from_min_size(pos2(left, rect.top()), bar),
-                    CornerRadius::same(1),
-                    color,
-                );
-            }
-        }
-        Icon::Play => {
-            painter.add(egui::Shape::convex_polygon(
-                vec![rect.left_top(), rect.right_center(), rect.left_bottom()],
-                color,
-                Stroke::NONE,
-            ));
-        }
-        Icon::Close => {
-            let cross = rect.shrink(1.0);
-            painter.line_segment([cross.left_top(), cross.right_bottom()], stroke);
-            painter.line_segment([cross.right_top(), cross.left_bottom()], stroke);
-        }
-        Icon::Undo | Icon::Redo => {
-            // 오른쪽으로 부푼 갈고리 화살표. 다시 하기는 좌우를 뒤집는다.
-            let flip = icon == Icon::Redo;
-            let at = |x: f32, y: f32| {
-                let x = if flip { rect.width() - x } else { x };
-                rect.min + vec2(x, y)
-            };
-            let (top, bottom) = (3.0, rect.height() - 1.0);
-            let (turn, radius) = (rect.width() - 5.0, (bottom - top) / 2.0);
-            let mut line = vec![at(1.0, top)];
-            line.extend((0..=8).map(|step| {
-                let angle = std::f32::consts::PI * (step as f32 / 8.0 - 0.5);
-                at(
-                    turn + radius * angle.cos(),
-                    top + radius * (1.0 + angle.sin()),
-                )
-            }));
-            line.push(at(4.0, bottom));
-            painter.add(egui::Shape::line(line, stroke));
-            painter.add(egui::Shape::line(
-                vec![at(4.0, 0.0), at(1.0, top), at(4.0, 6.0)],
-                stroke,
-            ));
-        }
-        Icon::Previous | Icon::Next => {
-            let side = if icon == Icon::Next { 3.0 } else { -3.0 };
-            let center = rect.center();
-            painter.add(egui::Shape::line(
-                vec![
-                    center + vec2(-side / 2.0 - side / 6.0, -5.0),
-                    center + vec2(side / 2.0 + side / 6.0, 0.0),
-                    center + vec2(-side / 2.0 - side / 6.0, 5.0),
-                ],
-                stroke,
-            ));
-        }
-        Icon::First | Icon::Last => {
-            let last = icon == Icon::Last;
-            let at = |x: f32, y: f32| {
-                let x = if last { rect.width() - x } else { x };
-                rect.min + vec2(x, y)
-            };
-            painter.line_segment([at(1.0, 1.0), at(1.0, rect.height() - 1.0)], stroke);
-            painter.add(egui::Shape::convex_polygon(
-                vec![
-                    at(3.0, rect.height() / 2.0),
-                    at(rect.width(), 1.0),
-                    at(rect.width(), rect.height() - 1.0),
-                ],
-                color,
-                Stroke::NONE,
-            ));
-        }
     }
 }
 
@@ -143,10 +43,10 @@ pub fn button(
         },
         Color32::PLACEHOLDER,
     );
-    let icon_width = icon.map_or(0.0, |_| theme::ICON + theme::SPACE_2);
+    let icon_width = icon.map_or(0.0, |_| theme::ICON + theme::ICON_TEXT_GAP);
     let content = galley.size().x + icon_width;
     let size = vec2(
-        width.unwrap_or(content + 2.0 * theme::SPACE_3),
+        width.unwrap_or(content + 2.0 * theme::BUTTON_PADDING),
         theme::CONTROL,
     );
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
@@ -215,19 +115,21 @@ pub fn segmented(ui: &mut Ui, options: &[&str], selected: Option<usize>) -> Vec<
             )
         })
         .collect();
-    let widths: Vec<f32> = galleys
+    // 한 컨트롤의 칸은 가장 넓은 글에 맞춘 같은 폭이다.
+    let widest = galleys
         .iter()
-        .map(|galley| (galley.size().x + 2.0 * theme::SPACE_2).max(theme::CONTROL))
-        .collect();
+        .map(|galley| galley.size().x)
+        .fold(0.0, f32::max);
+    let width = (widest + 2.0 * theme::SEGMENT_PADDING).ceil();
     let inset = (theme::CONTROL - theme::SEGMENT) / 2.0;
-    let total = widths.iter().sum::<f32>() + 2.0 * inset;
+    let total = width * options.len() as f32 + 2.0 * inset;
     let (track, _) = ui.allocate_exact_size(vec2(total, theme::CONTROL), Sense::hover());
     ui.painter()
         .rect_filled(track, theme::pill(track.height()), theme::SURFACE);
     let mut left = track.left() + inset;
     let id = ui.scope_id().with(("segmented", options));
     let mut responses = Vec::with_capacity(options.len());
-    for (index, (galley, width)) in galleys.into_iter().zip(widths).enumerate() {
+    for (index, galley) in galleys.into_iter().enumerate() {
         let rect =
             Rect::from_min_size(pos2(left, track.top() + inset), vec2(width, theme::SEGMENT));
         left += width;
@@ -242,7 +144,7 @@ pub fn segmented(ui: &mut Ui, options: &[&str], selected: Option<usize>) -> Vec<
                 rect,
                 radius,
                 theme::BACKGROUND,
-                Stroke::new(1.0, theme::BORDER),
+                Stroke::new(theme::BORDER_WIDTH, theme::BORDER),
                 StrokeKind::Inside,
             );
         } else if response.hovered() && enabled {
@@ -268,23 +170,26 @@ pub fn toggle(ui: &mut Ui, label: &str, on: bool) -> Response {
         theme::font(theme::BODY),
         Color32::PLACEHOLDER,
     );
-    let knob_track = vec2(theme::CONTROL, theme::SPACE_4 + theme::SPACE_1);
     let size = vec2(
-        knob_track.x + theme::SPACE_2 + galley.size().x + 2.0 * theme::SPACE_2,
+        theme::TOGGLE_INSET
+            + theme::TOGGLE_TRACK.x
+            + theme::ICON_TEXT_GAP
+            + galley.size().x
+            + theme::BUTTON_PADDING,
         theme::CONTROL,
     );
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| WidgetInfo::selected(Role::CheckBox, enabled, on, label));
     let radius = theme::pill(rect.height());
-    if response.hovered() && enabled {
-        ui.painter().rect_filled(rect, radius, theme::SURFACE);
-    }
+    let chip = if response.hovered() && enabled {
+        theme::SURFACE_HOVER
+    } else {
+        theme::SURFACE
+    };
+    ui.painter().rect_filled(rect, radius, chip);
     let track = Rect::from_min_size(
-        pos2(
-            rect.left() + theme::SPACE_2,
-            rect.center().y - knob_track.y / 2.0,
-        ),
-        knob_track,
+        rect.min + vec2(theme::TOGGLE_INSET, theme::TOGGLE_INSET),
+        theme::TOGGLE_TRACK,
     );
     let fill = if on && enabled {
         theme::ACCENT
@@ -293,11 +198,11 @@ pub fn toggle(ui: &mut Ui, label: &str, on: bool) -> Response {
     };
     ui.painter()
         .rect_filled(track, theme::pill(track.height()), fill);
-    let radius_knob = track.height() / 2.0 - 2.0;
+    let radius_knob = track.height() / 2.0 - theme::TOGGLE_KNOB_INSET;
     let x = if on {
-        track.right() - radius_knob - 2.0
+        track.right() - radius_knob - theme::TOGGLE_KNOB_INSET
     } else {
-        track.left() + radius_knob + 2.0
+        track.left() + radius_knob + theme::TOGGLE_KNOB_INSET
     };
     ui.painter()
         .circle_filled(pos2(x, track.center().y), radius_knob, theme::BACKGROUND);
@@ -308,7 +213,7 @@ pub fn toggle(ui: &mut Ui, label: &str, on: bool) -> Response {
     };
     ui.painter().galley(
         pos2(
-            track.right() + theme::SPACE_2,
+            track.right() + theme::ICON_TEXT_GAP,
             rect.center().y - galley.size().y / 2.0,
         ),
         galley,
@@ -347,7 +252,8 @@ pub fn muted(ui: &mut Ui, text: &str) {
     let galley =
         ui.painter()
             .layout_no_wrap(text.to_owned(), theme::font(theme::META), theme::MUTED);
-    let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x, theme::CONTROL), Sense::hover());
+    // 응답을 등록하지 않아야 막대 배경의 끌기와 이동 커서를 가리지 않는다.
+    let (_, rect) = ui.allocate_space(vec2(galley.size().x, theme::CONTROL));
     ui.painter().text(
         rect.center(),
         Align2::CENTER_CENTER,
@@ -459,13 +365,81 @@ pub fn playback_row(ui: &mut Ui, playing: bool, time: &str) -> Option<Transport>
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(
-                    egui::RichText::new(time)
-                        .size(theme::META)
-                        .color(theme::MUTED),
+                let font = theme::font(theme::META);
+                let width = tabular_width(ui, time, &font);
+                let (rect, response) =
+                    ui.allocate_exact_size(vec2(width, theme::CONTROL), Sense::hover());
+                response.widget_info(|| WidgetInfo::labeled(Role::Label, true, time));
+                paint_tabular(
+                    ui,
+                    rect.left_center(),
+                    time,
+                    &font,
+                    theme::MUTED,
+                    Align::BOTTOM,
                 );
             });
         },
     );
     pressed
+}
+
+/// 숫자 한 글자가 차지하는 칸. 그 글꼴의 0~9 가운데 가장 넓은 폭이다.
+fn digit_width(ui: &Ui, font: &FontId) -> f32 {
+    ui.ctx().fonts_mut(|fonts| {
+        ('0'..='9')
+            .map(|digit| fonts.glyph_width(font, digit))
+            .fold(0.0, f32::max)
+    })
+}
+
+fn tabular_cell(ui: &Ui, digit: f32, c: char, font: &FontId) -> f32 {
+    if c.is_ascii_digit() {
+        digit
+    } else {
+        ui.ctx().fonts_mut(|fonts| fonts.glyph_width(font, c))
+    }
+}
+
+/// 값이 계속 바뀌는 숫자를 같은 폭 칸에 놓았을 때의 폭. egui는 글꼴의 `tnum`을 켤 수 없다.
+pub fn tabular_width(ui: &Ui, text: &str, font: &FontId) -> f32 {
+    let digit = digit_width(ui, font);
+    text.chars().map(|c| tabular_cell(ui, digit, c, font)).sum()
+}
+
+/// 숫자는 같은 폭 칸의 가운데에, 다른 글자는 제 폭대로 놓는다.
+///
+/// egui는 줄 높이를 화소로 올린 뒤 남는 몫을 `valign`으로 나눠, 100% 배율에서는 글이 한 화소
+/// 갈린다. 옆 라벨과 같은 줄에 서려면 `ui.text_valign()`을 넘긴다.
+pub fn paint_tabular(
+    ui: &Ui,
+    left_center: Pos2,
+    text: &str,
+    font: &FontId,
+    color: Color32,
+    valign: Align,
+) -> Rect {
+    let digit = digit_width(ui, font);
+    let mut x = left_center.x;
+    let mut height = 0.0_f32;
+    for c in text.chars() {
+        let cell = tabular_cell(ui, digit, c, font);
+        let mut job = LayoutJob::simple(c.to_string(), font.clone(), color, f32::INFINITY);
+        job.sections[0].format.valign = valign;
+        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+        height = height.max(galley.size().y);
+        ui.painter().galley(
+            pos2(
+                x + (cell - galley.size().x) / 2.0,
+                left_center.y - galley.size().y / 2.0,
+            ),
+            galley,
+            color,
+        );
+        x += cell;
+    }
+    Rect::from_min_max(
+        pos2(left_center.x, left_center.y - height / 2.0),
+        pos2(x, left_center.y + height / 2.0),
+    )
 }

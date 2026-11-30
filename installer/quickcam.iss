@@ -1,6 +1,6 @@
-﻿; Inno Setup. 저장소 루트에서 `ISCC /DAppVersion=0.2.1 installer\quickcam.iss`.
+﻿; Inno Setup. 저장소 루트에서 `ISCC /DAppVersion=0.3.0 installer\quickcam.iss`.
 #ifndef AppVersion
-  #define AppVersion "0.2.1"
+  #define AppVersion "0.3.0"
 #endif
 
 [Setup]

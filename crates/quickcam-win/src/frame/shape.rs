@@ -51,7 +51,7 @@ pub(super) fn zone_at(state: &State, x: i32, y: i32) -> Zone {
     Zone { x: 0, y: 0 }
 }
 
-pub(super) fn dragged_region(drag: &Drag, to: POINT) -> Rect {
+pub(super) fn dragged_region(drag: &Drag, to: POINT, current: Rect) -> Rect {
     let (dx, dy) = (to.x - drag.from.x, to.y - drag.from.y);
     let mut region = drag.region;
     let side = screen::MIN_SIDE;
@@ -77,7 +77,7 @@ pub(super) fn dragged_region(drag: &Drag, to: POINT) -> Rect {
             }
         }
     }
-    let Ok(monitor) = screen::monitor_for(region) else {
+    let Ok(monitor) = screen::monitor_for_drag(region, current) else {
         return region;
     };
     if drag.zone == (Zone { x: 0, y: 0 }) {

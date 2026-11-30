@@ -10,9 +10,14 @@ import subprocess
 
 TARGET = "x86_64-pc-windows-msvc"
 PREFIXES = ("license", "licence", "copying", "notice", "unlicense", "copyright")
+FONT_LICENSE = pathlib.Path("app/assets/fonts/OFL.txt")
+FONT_ROW = (
+    "| Pretendard | 1.309 | SIL OFL 1.1 "
+    "| https://github.com/orioncactus/pretendard/releases/tag/v1.3.9 |"
+)
 HEADER = """# 서드파티 고지
 
-퀵캠 배포본에 들어가는 Rust 크레이트와 그 라이선스입니다. 이 파일은
+퀵캠 배포본에 들어가는 글꼴, Rust 크레이트와 그 라이선스입니다. 이 파일은
 `scripts/third_party_notices.py`가 만듭니다.
 
 ## 참고한 프로젝트
@@ -21,6 +26,18 @@ HEADER = """# 서드파티 고지
 [winshotx](https://github.com/MuniBond/winshotx)(MIT, Copyright (c) 2026 munir)를 참고했습니다.
 코드를 옮기지는 않았습니다.
 """
+
+
+def fonts():
+    """실행 파일에 든 글꼴과 그 라이선스 원문."""
+    license_text = FONT_LICENSE.read_text(encoding="utf-8").rstrip("\n")
+    return [
+        "## 글꼴\n",
+        "| 글꼴 | 판 | 라이선스 | 출처 |",
+        "|---|---|---|---|",
+        FONT_ROW,
+        f"\n````text\n{license_text}\n````\n",
+    ]
 
 
 def metadata():
@@ -52,7 +69,7 @@ def shipped(data):
 def main():
     packages = shipped(metadata())
     texts = {}
-    lines = [HEADER, "## 크레이트\n", "| 크레이트 | 판 | 라이선스 |", "|---|---|---|"]
+    lines = [HEADER, *fonts(), "## 크레이트\n", "| 크레이트 | 판 | 라이선스 |", "|---|---|---|"]
     for package in packages:
         name = f"{package['name']} {package['version']}"
         lines.append(f"| {package['name']} | {package['version']} | {package['license']} |")

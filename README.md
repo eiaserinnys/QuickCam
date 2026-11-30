@@ -16,6 +16,7 @@ Windows 10 2004 이상. 녹화 영역의 노란 테두리는 Windows 11에서만
 1. 켜면 녹화 틀과 조작 막대가 뜹니다.
 2. 녹화할 곳을 정합니다.
    - 틀의 가장자리를 끌어 옮기고, 모서리와 변 가운데 손잡이를 끌어 크기를 바꿉니다.
+   - 녹화하기 전에는 조작 막대를 끌어도 틀이 함께 옮겨집니다. 크기 칸을 뺀 어디를 잡아도 됩니다.
    - 「영역」을 눌러 화면에서 끌어 고르거나, 「창」을 눌러 녹화할 창을 누릅니다. 취소는 Esc.
    - 크기 칸에 가로와 세로를 직접 적을 수도 있습니다.
 3. FPS와 「PC 소리」를 정하고 「녹화」를 누릅니다. 녹화 중에는 일시정지, 계속, 정지를 씁니다.
@@ -45,4 +46,4 @@ mp4의 소리는 남은 프레임을 따라갑니다. 지연을 녹화보다 늘
 | `crates/quickcam-win` | Windows Graphics Capture, WASAPI 루프백, Media Foundation, 녹화 틀, 고르기 덮개 |
 | `app` | egui 화면(조작 막대, 편집기, 저장 창), `--selftest <폴더>`, `--visual-check <폴더>`([설명](scripts/visual-check/README.md)) |
 
-서드파티 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있습니다.
+화면 글꼴은 [Pretendard](https://github.com/orioncactus/pretendard)(SIL OFL 1.1)이며 실행 파일에 들어 있습니다. 글꼴 라이선스 전문을 포함한 서드파티 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있습니다.
