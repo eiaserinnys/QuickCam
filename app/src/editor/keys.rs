@@ -47,9 +47,22 @@ impl EditSession {
         commands
     }
 
+    pub(super) fn restore_focus(&mut self, context: &Context) {
+        if self.restore.is_none() {
+            return;
+        }
+        // 대화상자 층이 남은 그림에서는 아래 단추가 초점을 받지 못한다.
+        if context.memory(|memory| memory.top_modal_layer().is_none()) {
+            if let Some(id) = self.restore.take() {
+                context.memory_mut(|memory| memory.request_focus(id));
+            }
+        }
+        context.request_repaint();
+    }
+
     pub(super) fn after_frame(&mut self, context: &Context) {
         self.typing = context.text_edit_focused();
-        if self.confirm_discard {
+        if self.confirm_discard || self.restore.is_some() {
             return;
         }
         let Some(focused) = context.memory(|memory| memory.focused()) else {

@@ -305,6 +305,10 @@ pub fn scenes_to_png(folder: &Path, checks: &Checks) -> Result<()> {
         fs::remove_file(&file)?;
         let mut harness = open_with(work.clone(), broken, theme::EDITOR_SIZE, scale);
         let shown = harness.query_by_label("프레임을 읽지 못했습니다").is_some();
+        // 안내가 떠도 재생 줄은 아래 제자리에 있다.
+        let row = harness.get_by_label("재생").rect().top();
+        let bottom = theme::EDITOR_SIZE.y - theme::SPACE_4 - theme::CONTROL;
+        let placed = (row - bottom).abs() <= 1.0;
         harness
             .render()
             .map_err(anyhow::Error::msg)?
@@ -316,8 +320,8 @@ pub fn scenes_to_png(folder: &Path, checks: &Checks) -> Result<()> {
         record(
             checks,
             &format!("17 프레임 읽기 실패와 다시 시도: {scale}"),
-            shown && recovered,
-            format!("안내 {shown}, 다시 읽음 {recovered}"),
+            shown && recovered && placed,
+            format!("안내 {shown}, 다시 읽음 {recovered}, 재생 줄 위 {row} (기대 {bottom})"),
         );
         close(harness);
     }

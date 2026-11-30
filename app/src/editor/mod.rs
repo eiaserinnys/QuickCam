@@ -98,6 +98,8 @@ pub struct EditSession {
     saved: Option<(Vec<FrameEntry>, Option<Crop>)>,
     focus: Option<Focus>,
     last_focus: Option<Id>,
+    /// 대화상자를 닫은 뒤 돌려줄 초점. 대화상자 층이 걷힌 다음 그림에서 준다.
+    restore: Option<Id>,
     /// 앞 그림에서 글 입력 칸에 초점이 있었다.
     typing: bool,
     scroll_to_cursor: bool,
@@ -125,6 +127,7 @@ impl EditSession {
             saved: None,
             focus: Some(Focus::Save),
             last_focus: None,
+            restore: None,
             typing: false,
             scroll_to_cursor: false,
             list_offset: 0.0,
@@ -214,6 +217,7 @@ impl EditSession {
     pub fn ui(&mut self, ui: &mut Ui) -> Option<EditRequest> {
         let context = ui.ctx().clone();
         self.pictures.poll(&context);
+        self.restore_focus(&context);
         self.tick(&context);
         let mut request = None;
         for command in self.keys(&context) {
@@ -229,7 +233,8 @@ impl EditSession {
             // egui는 다른 곳을 누르면 초점을 비운다. 갈 곳을 따로 정하지 않은 동작은
             // 「저장」에 둔다. 누른 단추가 꺼질 때도 같다.
             let lost = context.memory(|memory| memory.focused().is_none());
-            if self.focus.is_none() && (lost || !self.enabled(command)) {
+            if command != Command::Keep && self.focus.is_none() && (lost || !self.enabled(command))
+            {
                 self.focus = Some(Focus::Save);
             }
         }
@@ -320,10 +325,8 @@ impl EditSession {
             Command::Close => return self.request_close(),
             Command::Keep => {
                 self.confirm_discard = false;
-                match self.last_focus {
-                    Some(id) => context.memory_mut(|memory| memory.request_focus(id)),
-                    None => self.focus = Some(Focus::Save),
-                }
+                self.restore = self.last_focus;
+                context.request_repaint();
             }
             Command::Discard => return Some(EditRequest::Discard),
         }
@@ -381,7 +384,11 @@ impl EditSession {
     fn select(&mut self, index: usize, pick: Pick) {
         self.playing = None;
         match pick {
-            Pick::One => self.show_frame(index),
+            Pick::One => {
+                self.show_frame(index);
+                // 마우스로 누른 줄은 이미 보인다. 목록을 움직이지 않는다.
+                self.scroll_to_cursor = false;
+            }
             Pick::Range => {
                 self.selected = (self.anchor.min(index)..=self.anchor.max(index)).collect();
                 self.cursor = index;

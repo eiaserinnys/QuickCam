@@ -389,6 +389,16 @@ fn resize(work: &Path, checks: &Checks) -> Result<()> {
         focused_label(&harness),
     );
     let offset = session(&harness).list_offset();
+    let row = harness.get_by_label("프레임 301").rect();
+    // 목록 가장자리의 흐림(20px) 안쪽에 온전히 보인다. 반 화소는 반올림 몫이다.
+    let fade = 19.5;
+    let inside = theme::TOOLBAR_HEIGHT + fade..=theme::EDITOR_SIZE.y - theme::SPACE_4 - fade;
+    record(
+        checks,
+        "긴 목록: 키로 옮긴 프레임이 흐림 밖에 온전히 보인다",
+        inside.contains(&row.top()) && inside.contains(&row.bottom()),
+        format!("{row:?}"),
+    );
     for size in [
         theme::EDITOR_MIN_SIZE,
         vec2(1600.0, 1000.0),

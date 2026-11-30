@@ -149,12 +149,14 @@ fn list(ui: &mut Ui, session: &mut EditSession, commands: &mut Vec<Command>) {
         .auto_shrink(false)
         .scroll_source(ScrollSource::SCROLL_BAR | ScrollSource::MOUSE_WHEEL);
     if std::mem::take(&mut session.scroll_to_cursor) {
+        // 가장자리의 흐림에 걸리지 않게 그만큼 안으로 들인다.
+        let margin = ui.spacing().scroll.fade.size;
         let top = session.cursor as f32 * (theme::ROW_HEIGHT + theme::SPACE_1);
         let bottom = top + theme::ROW_HEIGHT;
-        if top < session.list_offset {
-            scroll = scroll.vertical_scroll_offset(top);
-        } else if bottom > session.list_offset + height {
-            scroll = scroll.vertical_scroll_offset(bottom - height);
+        if top - margin < session.list_offset {
+            scroll = scroll.vertical_scroll_offset((top - margin).max(0.0));
+        } else if bottom + margin > session.list_offset + height {
+            scroll = scroll.vertical_scroll_offset(bottom + margin - height);
         }
     }
     let scale = ui.ctx().pixels_per_point();
@@ -235,18 +237,19 @@ fn preview(ui: &mut Ui, session: &mut EditSession, frame: Rect, commands: &mut V
     let texture = match session.pictures.preview() {
         Some((_, Ok(texture))) => texture.clone(),
         Some((key, Err(_))) if *key == current => {
+            // 틀 안에 얹기만 한다. 부모의 배치를 옮기면 재생 줄이 따라 올라온다.
             let inside = frame.shrink(theme::SPACE_4);
-            area(ui, inside, Layout::top_down(Align::Center), |ui| {
-                ui.add_space(inside.height() / 2.0 - theme::CONTROL);
-                ui.label(
-                    egui::RichText::new("프레임을 읽지 못했습니다")
-                        .font(theme::bold(theme::BODY))
-                        .color(theme::ACCENT),
-                );
-                if widgets::button(ui, "다시 시도", Kind::Secondary, None, None).clicked() {
-                    commands.push(Command::Retry);
-                }
-            });
+            let layout = Layout::top_down(Align::Center);
+            let mut notice = ui.new_child(UiBuilder::new().max_rect(inside).layout(layout));
+            notice.add_space(inside.height() / 2.0 - theme::CONTROL);
+            notice.label(
+                egui::RichText::new("프레임을 읽지 못했습니다")
+                    .font(theme::bold(theme::BODY))
+                    .color(theme::ACCENT),
+            );
+            if widgets::button(&mut notice, "다시 시도", Kind::Primary, None, None).clicked() {
+                commands.push(Command::Retry);
+            }
             return;
         }
         // 아직 풀지 못했으면 빈 틀만 둔다.

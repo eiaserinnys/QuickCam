@@ -77,6 +77,8 @@ pub struct Script {
     frames: usize,
     /// 저장할 영상의 계획 길이(ms), FPS, mp4 크기.
     planned: (u64, u32, (u32, u32)),
+    /// 창 모서리를 끄는 스레드. 크기 바꾸기는 앱 스레드가 입력을 받아야 하므로 따로 끈다.
+    dragging: Option<std::thread::JoinHandle<()>>,
 }
 
 const DONE: usize = 100;
@@ -90,24 +92,24 @@ fn activate(app: &QuickCam) {
     }
 }
 
-fn resize(app: &QuickCam, size: egui::Vec2) {
-    let Some(hwnd) = app.hwnd() else {
-        return;
-    };
-    let Some(window) = screen::window_rect(hwnd) else {
-        return;
-    };
-    let scale = app.context().pixels_per_point();
-    let screen_area = screen::virtual_screen();
-    screen::place_window(
-        hwnd,
-        Rect {
-            x: screen_area.x,
-            y: screen_area.y,
-            width: ((size.x * scale) as i32).min(screen_area.width.max(window.width)),
-            height: ((size.y * scale) as i32).min(screen_area.height.max(window.height)),
-        },
-    );
+/// 왼쪽 단추를 누른 채 `from`에서 `to`까지 옮긴다. `held`는 놓기 전에 부른다.
+pub fn drag(from: (i32, i32), to: (i32, i32), held: impl FnOnce()) {
+    let pause = |milliseconds| std::thread::sleep(Duration::from_millis(milliseconds));
+    input::move_cursor(from.0, from.1);
+    pause(150);
+    input::left_button(true);
+    pause(150);
+    for step in 1..=8 {
+        input::move_cursor(
+            from.0 + (to.0 - from.0) * step / 8,
+            from.1 + (to.1 - from.1) * step / 8,
+        );
+        pause(30);
+    }
+    pause(300);
+    held();
+    input::left_button(false);
+    pause(300);
 }
 
 /// 창 안쪽이 편집기의 가장 작은 크기 이상인지.
@@ -130,6 +132,7 @@ impl Script {
             since: Instant::now(),
             frames: 0,
             planned: (0, 1, (0, 0)),
+            dragging: None,
         }
     }
 
@@ -305,24 +308,40 @@ impl Script {
                     app,
                     "실제 앱: 「편집」으로 돌아와도 편집과 되돌리기 이력이 남는다",
                 );
-                resize(app, theme::EDITOR_MIN_SIZE * 0.5);
+                // 창보다 훨씬 안쪽까지 끌어 가장 작은 크기에 걸리게 한다.
+                self.drag_corner(app, |window, _| (window.x + 100, window.y + 100));
                 self.next();
             }
-            11 if self.waited(800) => {
+            11 if self.dragged() => {
                 self.picture(app, "app-edit-small.png", false);
-                let fits = editor_fits(app);
+                let (fits, size) = editor_fits(app);
+                let clamped = size
+                    .is_some_and(|size| (size - theme::EDITOR_MIN_SIZE).abs().max_elem() <= 2.0);
                 record(
                     &self.checks,
-                    "18 실제 앱: 편집기 창은 최소 크기보다 작아지지 않는다",
-                    fits.0,
-                    format!("{:?}", fits.1),
+                    "18 실제 앱: 모서리를 끌어도 편집기 창은 최소 크기에서 멈춘다",
+                    fits && clamped,
+                    format!("{size:?}"),
                 );
-                resize(app, egui::vec2(4000.0, 4000.0));
+                self.drag_corner(app, |_, screen_area| {
+                    (screen_area.right() - 8, screen_area.bottom() - 64)
+                });
                 self.next();
             }
-            12 if self.waited(800) => {
+            12 if self.dragged() => {
                 self.picture(app, "app-edit-large.png", false);
                 self.kept(app, "18 실제 앱: 창 크기를 바꿔도 편집이 남는다");
+                let size = editor_fits(app).1;
+                let grown = size.is_some_and(|size| {
+                    size.x > theme::EDITOR_MIN_SIZE.x + 50.0
+                        && size.y > theme::EDITOR_MIN_SIZE.y + 20.0
+                });
+                record(
+                    &self.checks,
+                    "18 실제 앱: 모서리를 끌어 창을 키운다",
+                    grown,
+                    format!("{size:?}"),
+                );
                 activate(app);
                 self.next();
             }
@@ -347,6 +366,23 @@ impl Script {
             }
             _ => {}
         }
+    }
+
+    /// 오른쪽 아래 모서리(그림자 자리의 크기 조절 테두리)를 잡아 `to`까지 끈다.
+    fn drag_corner(&mut self, app: &QuickCam, to: fn(Rect, Rect) -> (i32, i32)) {
+        let Some(window) = app.hwnd().and_then(screen::window_rect) else {
+            return;
+        };
+        let from = (window.right() + 2, window.bottom() + 2);
+        let to = to(window, screen::virtual_screen());
+        self.dragging = Some(std::thread::spawn(move || drag(from, to, || {})));
+    }
+
+    fn dragged(&self) -> bool {
+        self.dragging
+            .as_ref()
+            .is_none_or(|thread| thread.is_finished())
+            && self.waited(2500)
     }
 
     fn kept(&self, app: &QuickCam, name: &str) {
