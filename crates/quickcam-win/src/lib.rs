@@ -8,6 +8,7 @@ pub mod mp4;
 pub mod overlay;
 mod recorder;
 pub mod screen;
+pub mod testbed;
 
 pub use audio::AudioStatus;
 pub use recorder::{Recorded, Recorder, Target};

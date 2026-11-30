@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, anyhow};
 use quickcam_core::clock::RecordingClock;
@@ -34,7 +34,7 @@ pub struct Recorded {
     pub audio: AudioStatus,
 }
 
-fn now_us() -> u64 {
+pub fn now_us() -> u64 {
     let (mut counter, mut frequency) = (0, 0);
     // 윈도우 XP부터 실패하지 않는다.
     let _ = unsafe { QueryPerformanceFrequency(&mut frequency) };
@@ -181,7 +181,7 @@ fn write_frames(
 ) -> Result<(ProjectWriter, u64)> {
     let mut seen = 0;
     let mut rgb = Vec::new();
-    let mut next = std::time::Instant::now();
+    let mut next = Instant::now();
     loop {
         let stopped = stop_at.load(Ordering::Acquire);
         let now = if stopped == 0 { now_us() } else { stopped };
@@ -206,11 +206,20 @@ fn write_frames(
             return Ok((writer, position));
         }
         next += interval;
-        let wait = next.saturating_duration_since(std::time::Instant::now());
+        let wait = next.saturating_duration_since(Instant::now());
         if wait.is_zero() {
-            next = std::time::Instant::now();
+            next = Instant::now();
         }
         thread::sleep(wait);
+    }
+}
+
+/// 화면 받기는 시작해도 첫 화면이 늦게 온다(CI 러너에서 1초 안팎). 그 전에 시계를 시작하면
+/// 영상 첫머리가 소리보다 늦게 찍힌 그림으로 멈춘다.
+fn wait_for_picture(latest: &Mutex<Latest>) {
+    let started = Instant::now();
+    while latest.lock().expect("latest").serial == 0 && started.elapsed() < Duration::from_secs(3) {
+        thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -234,7 +243,8 @@ impl Recorder {
             u32::try_from(size.height.max(1))?,
         );
         let writer = ProjectWriter::create(dir, width, height, fps)?;
-        let clock = Arc::new(Mutex::new(RecordingClock::new(now_us())));
+        // 첫 화면이 들어올 때까지 시계는 시작하지 않아, 그 전의 소리는 담기지 않는다.
+        let clock = Arc::new(Mutex::new(RecordingClock::new(u64::MAX)));
         let stop_at: StopAt = Arc::default();
         let audio = if with_audio {
             Loopback::start(clock.clone(), stop_at.clone())
@@ -259,6 +269,8 @@ impl Recorder {
                 return Err(error);
             }
         };
+        wait_for_picture(&latest);
+        *clock.lock().expect("clock") = RecordingClock::new(now_us());
         let writer = {
             let (clock, stop_at) = (clock.clone(), stop_at.clone());
             let interval = Duration::from_secs(1) / fps;

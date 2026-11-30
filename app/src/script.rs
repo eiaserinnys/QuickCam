@@ -86,6 +86,22 @@ pub struct Script {
 
 const DONE: usize = 100;
 
+/// 시각 검수나 측정처럼 실제 앱을 몰고 가는 대본.
+pub trait Drive {
+    fn advance(&mut self, app: &mut QuickCam);
+    fn finished(&self) -> bool;
+}
+
+impl Drive for Script {
+    fn advance(&mut self, app: &mut QuickCam) {
+        Script::advance(self, app);
+    }
+
+    fn finished(&self) -> bool {
+        Script::finished(self)
+    }
+}
+
 /// 제목 줄을 눌러 창을 맨 앞에 둔다. 화면 안쪽은 건드리지 않는다.
 fn activate(app: &QuickCam) {
     if let Some(window) = app.hwnd().and_then(screen::window_rect) {

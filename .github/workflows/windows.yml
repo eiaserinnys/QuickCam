@@ -87,6 +87,52 @@ jobs:
           name: shots
           path: out/shots/
 
+  # 러너에 가상 소리 장치, 두 번째 모니터, 150% 배율을 갖추고 실제 녹화 경로를 잰다.
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # 측정이 기준을 넘겨 실패해도 다음 번 빌드를 짧게 한다.
+          cache-on-failure: true
+
+      - name: 가상 소리 장치
+        timeout-minutes: 5
+        run: ./scripts/measure/audio.ps1
+
+      - name: ffmpeg(측정 도구)
+        timeout-minutes: 8
+        run: |
+          choco install ffmpeg -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "ffmpeg 설치 실패" }
+
+      - name: 판정기 확인
+        timeout-minutes: 5
+        run: |
+          $env:PYTHONUTF8 = "1"
+          python scripts/measure/analyze_check.py
+          if ($LASTEXITCODE -ne 0) { throw "판정기 확인 실패" }
+
+      - name: 릴리스 빌드
+        run: cargo build --release --locked -p quickcam
+
+      - name: 소리, 메모리, 배율과 여러 모니터 측정
+        timeout-minutes: 20
+        run: ./scripts/measure/run.ps1 -Out out\measure
+
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: measure
+          path: |
+            out/measure/
+            !out/measure/**/frames/
+
   release:
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

@@ -16,7 +16,7 @@ use crate::bar::{self, BarAction, BarFocus, BarMode, BarModel};
 use crate::editor::EditSession;
 use crate::save_session::SaveSession;
 use crate::save_view;
-use crate::script::Script;
+use crate::script::Drive;
 use crate::theme;
 
 mod placement;
@@ -52,13 +52,13 @@ pub struct QuickCam {
     /// 둥글게 자른 막대 창의 크기.
     shaped: Option<(i32, i32)>,
     minimized: bool,
-    script: Option<Script>,
+    script: Option<Box<dyn Drive>>,
     /// 시각 검수 중에는 막대와 틀이 화면 찍기에 담겨야 한다.
     visual_check: bool,
 }
 
 impl QuickCam {
-    pub fn new(context: egui::Context, script: Option<Script>) -> Result<Self> {
+    pub fn new(context: egui::Context, script: Option<Box<dyn Drive>>) -> Result<Self> {
         theme::install(&context)?;
         let region = initial_region()?;
         let (send, frame_events) = mpsc::channel();
@@ -135,6 +135,23 @@ impl QuickCam {
 
     pub fn frame_hwnd(&self) -> isize {
         self.frame.hwnd()
+    }
+
+    /// 지금 녹화할 곳.
+    pub fn region(&self) -> Rect {
+        self.region
+    }
+
+    pub fn is_picking(&self) -> bool {
+        matches!(self.mode, Mode::Picking(_))
+    }
+
+    /// 녹화 중인 임시 프로젝트 폴더.
+    pub fn recording_dir(&self) -> Option<&std::path::Path> {
+        match &self.mode {
+            Mode::Recording(_, dir) => Some(dir),
+            _ => None,
+        }
     }
 
     pub fn error(&self) -> Option<&str> {
@@ -327,7 +344,7 @@ impl QuickCam {
         let requested = self
             .context
             .input(|input| input.viewport().close_requested());
-        if !requested || self.script.as_ref().is_some_and(Script::finished) {
+        if !requested || self.script.as_ref().is_some_and(|script| script.finished()) {
             return;
         }
         match &mut self.mode {
