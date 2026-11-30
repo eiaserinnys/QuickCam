@@ -39,8 +39,6 @@ jobs:
           Loop "vbcable"
           $store = "SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
           foreach ($root in "HKLM:", "HKCU:") {
-            "== $root consent before"
-            Get-ItemProperty "$root\$store", "$root\$store\NonPackaged" -ErrorAction SilentlyContinue | Select-Object Value, PSPath | Format-List
             foreach ($key in "$root\$store", "$root\$store\NonPackaged") {
               New-Item $key -Force -ErrorAction SilentlyContinue | Out-Null
               Set-ItemProperty $key -Name Value -Value "Allow"
@@ -49,26 +47,6 @@ jobs:
           Restart-Service audiosrv -Force
           Start-Sleep 5
           Loop "vbcable-consent"
-          try {
-            $zip = "$env:RUNNER_TEMP\scream.zip"
-            Invoke-WebRequest "https://github.com/duncanthrax/scream/releases/download/4.0/Scream4.0.zip" -OutFile $zip
-            (Get-FileHash $zip).Hash
-            Expand-Archive $zip "$env:RUNNER_TEMP\scream" -Force
-            $inf = Get-ChildItem "$env:RUNNER_TEMP\scream" -Recurse -Filter Scream.inf | Where-Object FullName -match "x64" | Select-Object -First 1
-            $cat = Get-ChildItem $inf.DirectoryName -Filter *.cat | Select-Object -First 1
-            $signature = Get-AuthenticodeSignature $cat.FullName
-            "scream signature $($signature.Status) $($signature.SignerCertificate.Subject)"
-            Export-Certificate -Cert $signature.SignerCertificate -FilePath "$env:RUNNER_TEMP\scream.cer" | Out-Null
-            Import-Certificate "$env:RUNNER_TEMP\scream.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
-            $devcon = "D:\a\_actions\LABSN\sound-ci-helpers\9df0c7029878c4491796f328e463bb45a6e9979e\windows\devcon.exe"
-            & $devcon remove VBAudioVACWDM
-            $install = Start-Process $devcon -ArgumentList "install", "`"$($inf.FullName)`"", "*Scream" -PassThru -NoNewWindow
-            if (-not $install.WaitForExit(90000)) { $install.Kill(); "devcon timeout" }
-            Restart-Service audiosrv -Force
-            Start-Sleep 5
-            Get-PnpDevice -Class AudioEndpoint, MEDIA | Format-Table -AutoSize Status, Class, FriendlyName
-            Loop "scream"
-          } catch { "scream failed: $_" }
           exit 0
       - uses: actions/upload-artifact@v4
         if: success() || failure()
