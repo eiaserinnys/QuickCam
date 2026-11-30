@@ -1,4 +1,4 @@
-//! 대기 중 조작 막대 끌기를 실제 앱에서 `SendInput`으로 재현한다. 모니터와 배율을 바꿔 가며
+//! 대기 중 조작 막대와 녹화 틀 끌기를 실제 앱에서 `SendInput`으로 재현한다. 모니터와 배율을 바꿔 가며
 //! 녹화할 곳, 틀 창, 막대 창이 움직인 만큼을 남긴다. 판정은 `scripts/measure/analyze.py`가 한다.
 
 use std::path::{Path, PathBuf};
@@ -49,7 +49,7 @@ const fn case(name: &'static str, setup: Setup, grip: Grip, by: (i32, i32)) -> C
 }
 
 /// 막대는 끌어 옮긴 쪽을 지키므로 아래에 두는 조작 뒤에는 창 녹화가 온다. 녹화는 마지막이다.
-const CASES: [Case; 10] = [
+const CASES: [Case; 13] = [
     case("padding", Setup::Middle, Grip::Padding, (120, 80)),
     case("fps", Setup::Keep, Grip::Fps, (-80, 40)),
     case("record-drag", Setup::Keep, Grip::Record, (60, 40)),
@@ -59,6 +59,10 @@ const CASES: [Case; 10] = [
     case("to-bottom", Setup::Middle, Grip::Padding, (0, 700)),
     case("below", Setup::Top, Grip::Padding, (0, 200)),
     case("window", Setup::Window, Grip::Padding, (100, 60)),
+    case("frame-move", Setup::Middle, Grip::FrameTop, (80, 60)),
+    // 커서는 화면 끝에서 멈추지만 잡은 변 바깥의 영역은 어느 화면에도 걸치지 않게 된다.
+    case("frame-down", Setup::Middle, Grip::FrameTop, (0, 1000)),
+    case("frame-side", Setup::Middle, Grip::FrameLeft, (2500, 0)),
     Case {
         name: "record-click",
         setup: Setup::Middle,
@@ -77,6 +81,7 @@ struct DragScript {
     results: Arc<Mutex<Report>>,
     cases: Vec<Value>,
     index: usize,
+    by: (i32, i32),
     gesture: Option<Gesture>,
     since: Instant,
     ready: bool,
@@ -143,16 +148,28 @@ impl DragScript {
             .count())
     }
 
+    /// 옆으로 넘기는 끌기는 다른 모니터가 없는 쪽으로 간다.
+    fn grip_and_by(&self, case: &Case) -> (Grip, (i32, i32)) {
+        let right = self.monitor.rect.right();
+        let neighbor_on_right = screen::monitors().iter().any(|other| other.rect.x >= right);
+        if case.name == "frame-side" && neighbor_on_right {
+            return (Grip::FrameRight, (-case.by.0, 0));
+        }
+        (case.grip, case.by)
+    }
+
     fn start(&mut self, app: &mut QuickCam) -> Result<()> {
         let case = &CASES[self.index];
+        let (grip, by) = self.grip_and_by(case);
+        self.by = by;
         if case.name == "padding" {
             shot(self.monitor.rect, &self.picture(case.name, "before"))?;
         }
         self.gesture = Some(if case.click {
-            Gesture::click(app, case.grip, case.by.0)?
+            Gesture::click(app, grip, by.0)?
         } else {
             let held = self.picture(case.name, "held");
-            Gesture::drag(app, case.grip, case.by, Some(held))?
+            Gesture::drag(app, grip, by, Some(held))?
         });
         Ok(())
     }
@@ -161,7 +178,7 @@ impl DragScript {
         let case = &CASES[self.index];
         let mut value = json!({
             "name": case.name,
-            "by": [case.by.0, case.by.1],
+            "by": [self.by.0, self.by.1],
             "before": places_json(outcome.before),
             "held": outcome.held.map(places_json),
             "after": places_json(outcome.after),
@@ -267,6 +284,7 @@ pub fn run(folder: &Path, name: &str, monitor: &str, report: &mut Report) -> Res
         results: results.clone(),
         cases: Vec::new(),
         index: 0,
+        by: (0, 0),
         gesture: None,
         since: Instant::now(),
         ready: false,

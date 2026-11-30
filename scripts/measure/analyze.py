@@ -247,14 +247,48 @@ def judge_display(name, measured):
     return {"name": name, "errors_px": checks, "failures": failures, "measured": measured}
 
 
-# 대기 중 막대 끌기. 따로 적지 않은 조작은 녹화할 곳과 틀이 커서만큼, 막대는 1px 안에서 같이 움직인다.
+# 대기 중 막대와 틀 끌기. 따로 적지 않은 조작은 녹화할 곳과 틀이 커서만큼, 막대는 1px 안에서 같이 움직인다.
 DRAG_CASES = (
     "padding", "fps", "record-drag", "width-field", "to-top", "to-bottom", "below",
-    "window", "record-click", "recording-drag",
+    "window", "frame-move", "frame-down", "frame-side", "record-click", "recording-drag",
 )
 STILL_CASES = {"width-field", "window", "record-click", "recording-drag"}
 RECORDING_CASES = {"record-click", "recording-drag"}
 MAX_BAR_DRAG_PIXELS = 1
+# 틀을 잡아 화면 밖까지 끄는 조작. 영역은 있던 모니터의 끝에서 멈춘다.
+OFF_SCREEN_CASES = {"frame-down", "frame-side"}
+
+
+def stopped_at_edge(case, monitor):
+    x, y, width, height = case["before"]["region"]
+    left, top, screen_width, screen_height = monitor
+    if case["name"] == "frame-down":
+        return [0, top + screen_height - y - height]
+    if case["by"][0] > 0:
+        return [left + screen_width - x - width, 0]
+    return [left - x, 0]
+
+
+def judge_off_screen(case, monitor, result):
+    wanted = stopped_at_edge(case, monitor)
+    failures = []
+    result["region_before"] = case["before"]["region"]
+    for label in ("held", "after"):
+        places = case[label]
+        if not places:
+            continue
+        result[f"{label}_region"] = places["region"]
+        found = result[label]["region"]
+        if found != wanted:
+            failures.append(f"{label}: 영역 이동 {found} (기대 {wanted}), 영역 {places['region']}")
+        x, y, width, height = places["region"]
+        left, top, frame_width, frame_height = places["frame"]
+        if not (left <= x and top <= y and left + frame_width >= x + width
+                and top + frame_height >= y + height):
+            failures.append(f"{label}: 틀 {places['frame']}이 영역을 두르지 않습니다")
+    if case["held"] and case["held"]["region"] != case["after"]["region"]:
+        failures.append("놓은 뒤 커서를 따라 더 움직였습니다")
+    return failures
 
 
 def moved(before, now):
@@ -279,7 +313,9 @@ def judge_drag_case(case, work, monitor):
         failures.append("놓기 전 값을 재지 못했습니다")
     if case["recording"] != (name in RECORDING_CASES):
         failures.append(f"녹화 중이 {case['recording']}입니다")
-    if name == "to-top":
+    if name in OFF_SCREEN_CASES:
+        failures += judge_off_screen(case, monitor, result)
+    elif name == "to-top":
         # 막대 위 끝이 작업 영역 위 끝에서 멈추고 틀 아래로 뒤집히지 않는다.
         for label, places in moments:
             bar, region = places["bar"], places["region"]
@@ -405,7 +441,11 @@ def main(folder):
         "display": {case["name"]: case["errors_px"] for case in report["display"]},
         "drag": {
             group["name"]: {
-                case["name"]: {key: case.get(key) for key in ("held", "after", "recording")}
+                case["name"]: {
+                    key: case[key]
+                    for key in ("held", "after", "recording", "region_before", "after_region")
+                    if key in case
+                }
                 for case in group["cases"]
             }
             for group in report["drag"]

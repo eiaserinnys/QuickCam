@@ -12,8 +12,10 @@ use quickcam_win::{Rect, input, screen};
 
 use crate::recorder_app::QuickCam;
 use crate::script::{drag, shot};
+use crate::theme;
 
-/// 막대에서 잡는 곳. 가로는 100% 배율에서 막대 왼쪽 끝부터의 길이, 세로는 가운데다.
+/// 잡는 곳. 막대에서는 가로가 100% 배율에서 왼쪽 끝부터의 길이, 세로는 가운데다.
+/// 틀에서는 크기 손잡이가 없는 변의 4분의 1 자리다.
 #[derive(Clone, Copy)]
 pub enum Grip {
     /// 왼쪽 안쪽 여백.
@@ -24,16 +26,29 @@ pub enum Grip {
     Record,
     /// 가로 크기 칸 가운데.
     WidthField,
+    FrameTop,
+    FrameLeft,
+    FrameRight,
 }
 
 impl Grip {
-    fn x(self) -> f32 {
-        match self {
-            Self::Padding => 6.0,
-            Self::Fps => 441.0,
-            Self::Record => 612.0,
-            Self::WidthField => 143.0,
-        }
+    fn point(self, places: Places, scale: f32) -> Result<(i32, i32)> {
+        let Places { region, frame, bar } = places;
+        let on_bar = |x: f32| (bar.x + (x * scale).round() as i32, bar.y + bar.height / 2);
+        let half = || -> Result<i32> {
+            let monitor = screen::monitor_for(region)?;
+            Ok((theme::frame_style().thickness as f32 * monitor.scale).round() as i32 / 2)
+        };
+        let along = (frame.x + frame.width / 4, frame.y + frame.height / 4);
+        Ok(match self {
+            Self::Padding => on_bar(6.0),
+            Self::Fps => on_bar(441.0),
+            Self::Record => on_bar(612.0),
+            Self::WidthField => on_bar(143.0),
+            Self::FrameTop => (along.0, frame.y + half()?),
+            Self::FrameLeft => (frame.x + half()?, along.1),
+            Self::FrameRight => (frame.right() - half()?, along.1),
+        })
     }
 }
 
@@ -113,11 +128,7 @@ pub struct Gesture {
 impl Gesture {
     fn point(app: &QuickCam, grip: Grip) -> Result<(Places, (i32, i32))> {
         let before = Places::read(app)?;
-        let scale = app.context().pixels_per_point();
-        let at = (
-            before.bar.x + (grip.x() * scale).round() as i32,
-            before.bar.y + before.bar.height / 2,
-        );
+        let at = grip.point(before, app.context().pixels_per_point())?;
         Ok((before, at))
     }
 

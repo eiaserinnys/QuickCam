@@ -14,7 +14,7 @@ use image::RgbaImage;
 
 use super::editor_scenes::{self, PLAIN, click, drag_crop, settle};
 use super::egui_screens::{MARGIN, Scene, State, bar_model, harness, save_model};
-use super::pixels::{differs, ink_middle, painted_runs, pixels, sample};
+use super::pixels::{differs, ink_middle, ink_rows, painted_runs, pixels, sample};
 use crate::bar::BarMode;
 use crate::save_view::Stage;
 use crate::script::{Checks, record};
@@ -274,24 +274,28 @@ fn save_status(checks: &Checks, scale: f32) -> Result<()> {
         ),
         ("버리기 확인", Stage::Ready, true, "저장하지 않고 버릴까요?"),
     ];
-    let mut middles = Vec::new();
+    // 다섯 글의 첫 글자 「저」가 그려진 첫 줄과 끝 줄(창 안 px).
+    let mut rows = Vec::new();
     for (when, stage, confirm, text) in stages {
-        let form = save(stage, confirm, scale);
-        let found = form
-            .query_by_label(text)
-            .map(|label| label.rect().center().y - MARGIN);
-        middles.push((when, found));
+        let mut form = save(stage, confirm, scale);
+        let image = form.render().map_err(anyhow::Error::msg)?;
+        let found = form.query_by_label(text).and_then(|label| {
+            let at = label.rect();
+            let glyph =
+                rows_of(at.center().y, at.left(), at.left() + 12.0).shrink2(egui::vec2(0.0, 2.0));
+            let behind = sample(&image, pos2(at.left() - 6.0, at.center().y), scale);
+            let margin = (MARGIN * scale) as u32;
+            ink_rows(&image, glyph, behind, 40, scale)
+                .map(|(first, last)| (first - margin, last - margin))
+        });
+        rows.push((when, found));
     }
-    let first = middles[0].1;
+    let first = rows[0].1;
     record(
         checks,
         &format!("설계 6 저장 창 상태 줄: {scale}"),
-        first.is_some_and(|first| {
-            middles
-                .iter()
-                .all(|(_, y)| y.is_some_and(|y| (y - first).abs() <= 0.5))
-        }),
-        format!("{middles:?}"),
+        first.is_some() && rows.iter().all(|(_, found)| *found == first),
+        format!("{rows:?}"),
     );
 
     // 진행 막대는 다른 단계의 단추 줄 가운데에 있다.

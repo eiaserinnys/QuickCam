@@ -26,6 +26,17 @@ pub(super) fn ink_middle(
     least: u8,
     scale: f32,
 ) -> Option<f32> {
+    ink_rows(image, area, behind, least, scale).map(|(first, last)| (first + last + 1) as f32 / 2.0)
+}
+
+/// 구간 안에서 바탕과 `least` 넘게 다른 화소의 첫 줄과 끝 줄(px).
+pub(super) fn ink_rows(
+    image: &RgbaImage,
+    area: Rect,
+    behind: [u8; 4],
+    least: u8,
+    scale: f32,
+) -> Option<(u32, u32)> {
     let columns = pixels(area.left(), area.right(), scale);
     let rows: Vec<u32> = pixels(area.top(), area.bottom(), scale)
         .filter(|&y| {
@@ -34,7 +45,7 @@ pub(super) fn ink_middle(
                 .any(|x| differs(image.get_pixel(x, y).0, behind) > least)
         })
         .collect();
-    Some((*rows.first()? + *rows.last()? + 1) as f32 / 2.0)
+    Some((*rows.first()?, *rows.last()?))
 }
 
 /// 막대 안에서 흰 바탕이 아닌 세로줄이 이어진 구간(px).
