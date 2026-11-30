@@ -2,7 +2,7 @@
 
 use egui::{Context, EventFilter, Key, Modifiers};
 
-use super::{Command, EditSession};
+use super::{Command, EditSession, Focus};
 
 impl EditSession {
     pub(super) fn keys(&mut self, context: &Context) -> Vec<Command> {
@@ -14,6 +14,7 @@ impl EditSession {
                 } else if self.typing {
                     // 첫 Esc는 칸에서 나가기만 한다.
                     self.delay_shown = None;
+                    self.focus = Some(Focus::Save);
                 } else if self.crop.is_some() {
                     commands.push(Command::CancelCrop);
                 } else {

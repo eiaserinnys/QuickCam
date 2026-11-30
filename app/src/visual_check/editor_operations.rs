@@ -180,10 +180,11 @@ pub fn operations(folder: &Path, checks: &Checks) -> Result<()> {
     let left = (
         !session(&harness).is_confirming(),
         session(&harness).delay_text().to_owned(),
+        focused_label(&harness),
     );
     check(
-        "15 Esc: 지연 칸에서는 칸만 나간다",
-        left == (true, "10".into()),
+        "15 Esc: 지연 칸에서는 칸만 나가고 초점은 「저장」",
+        left == (true, "10".into(), "저장".into()),
         format!("{left:?}"),
     );
 
