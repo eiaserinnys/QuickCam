@@ -45,7 +45,6 @@ pub struct SaveModel {
     pub format: Format,
     pub quality: Quality,
     pub estimate: Option<u64>,
-    /// 길이와 크기.
     pub summary: String,
     /// PC 소리를 켰는데 담기지 않았다.
     pub audio_missing: bool,
@@ -114,7 +113,6 @@ pub fn show(ui: &mut Ui, model: &mut SaveModel) -> (f32, Vec<SaveAction>) {
     (response.inner.rect.height(), actions)
 }
 
-/// 길이와 크기, 그 오른쪽 끝에 편집기로 돌아가는 단추.
 fn summary(ui: &mut Ui, model: &SaveModel, width: f32, actions: &mut Vec<SaveAction>) {
     let part = |color| egui::TextFormat::simple(theme::font(theme::META), color);
     let mut line = egui::text::LayoutJob::default();

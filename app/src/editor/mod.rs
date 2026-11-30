@@ -39,6 +39,14 @@ enum Pick {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Previous,
+    Next,
+    First,
+    Last,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Command {
     Undo,
     Redo,
@@ -51,6 +59,7 @@ enum Command {
     CancelCrop,
     ClearCrop,
     Select(usize, Pick),
+    Extend(Step),
     SelectAll,
     First,
     Previous,
@@ -297,6 +306,16 @@ impl EditSession {
                 self.focus = Some(Focus::Crop);
             }
             Command::Select(index, pick) => self.select(index, pick),
+            Command::Extend(step) => {
+                let index = match step {
+                    Step::Previous => self.cursor.saturating_sub(1),
+                    Step::Next => (self.cursor + 1).min(end),
+                    Step::First => 0,
+                    Step::Last => end,
+                };
+                self.select(index, Pick::Range);
+                self.scroll_to_cursor = true;
+            }
             Command::SelectAll => {
                 self.playing = None;
                 self.selected = (0..=end).collect();

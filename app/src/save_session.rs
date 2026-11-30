@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 
-use crate::bar::clock_text;
+use crate::bar::tenths_text;
 use crate::save_view::{Format, SaveFocus, SaveModel, Stage};
 use quickcam_core::Quality;
 use quickcam_core::estimate;
@@ -39,7 +39,7 @@ impl SaveSession {
         audio_missing: bool,
     ) -> Self {
         let (width, height) = project.output_size();
-        let length = std::time::Duration::from_micros(SavePlan::new(&project).total_us);
+        let length = tenths_text(SavePlan::new(&project).total_us);
         let preview = project.read_frame(&dir, 0).ok().map(|rgb| {
             let size = [width as usize, height as usize];
             context.load_texture(
@@ -53,7 +53,7 @@ impl SaveSession {
             format: Format::Mp4,
             quality: Quality::High,
             estimate: None,
-            summary: format!("{} · {width}×{height}", clock_text(length)),
+            summary: format!("{width}×{height} · {length}"),
             audio_missing,
             preview,
             confirm_discard: false,

@@ -2,7 +2,7 @@
 
 use egui::{Context, EventFilter, Key, Modifiers};
 
-use super::{Command, EditSession, Focus};
+use super::{Command, EditSession, Focus, Step};
 
 impl EditSession {
     pub(super) fn keys(&mut self, context: &Context) -> Vec<Command> {
@@ -35,6 +35,18 @@ impl EditSession {
                 (Modifiers::COMMAND, Key::Y, Command::Redo),
                 (Modifiers::COMMAND, Key::A, Command::SelectAll),
                 (Modifiers::NONE, Key::Delete, Command::Delete),
+                (
+                    Modifiers::SHIFT,
+                    Key::ArrowUp,
+                    Command::Extend(Step::Previous),
+                ),
+                (
+                    Modifiers::SHIFT,
+                    Key::ArrowDown,
+                    Command::Extend(Step::Next),
+                ),
+                (Modifiers::SHIFT, Key::Home, Command::Extend(Step::First)),
+                (Modifiers::SHIFT, Key::End, Command::Extend(Step::Last)),
                 (Modifiers::NONE, Key::ArrowUp, Command::Previous),
                 (Modifiers::NONE, Key::ArrowDown, Command::Next),
                 (Modifiers::NONE, Key::Home, Command::First),

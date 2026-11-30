@@ -55,6 +55,16 @@ pub fn clock_text(elapsed: Duration) -> String {
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
 }
 
+pub fn tenths_text(us: u64) -> String {
+    let tenths = us / 100_000;
+    format!(
+        "{:02}:{:02}.{}",
+        tenths / 600,
+        tenths / 10 % 60,
+        tenths % 10
+    )
+}
+
 /// 막대를 그리고 그 크기와 사용자가 한 일을 돌려준다.
 pub fn show(ui: &mut Ui, model: &mut BarModel) -> (egui::Vec2, Vec<BarAction>) {
     let mut actions = Vec::new();

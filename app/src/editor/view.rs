@@ -1,8 +1,6 @@
 //! 편집기 화면: 위 도구줄, 왼쪽 프레임 목록, 가운데 미리보기와 재생 줄, 오른쪽 동작.
 //! 그리고 누른 것만 돌려준다.
 
-use std::time::Duration;
-
 use egui::containers::scroll_area::ScrollSource;
 use egui::{
     Align, Align2, CornerRadius, CursorIcon, Frame, Id, Layout, Margin, Modal, Pos2, Rect,
@@ -11,6 +9,7 @@ use egui::{
 use quickcam_core::project::Crop;
 
 use super::{Command, EditSession, Focus, Pick};
+use crate::bar::tenths_text;
 use crate::theme;
 use crate::widgets::{self, Icon, Kind, Transport};
 
@@ -81,17 +80,6 @@ fn press(
     }
 }
 
-fn time_text(us: u64) -> String {
-    let time = Duration::from_micros(us);
-    let seconds = time.as_secs();
-    format!(
-        "{:02}:{:02}.{}",
-        seconds / 60,
-        seconds % 60,
-        time.subsec_millis() / 100
-    )
-}
-
 fn toolbar(ui: &mut Ui, session: &EditSession, focus: Option<Focus>, commands: &mut Vec<Command>) {
     ui.spacing_mut().item_spacing.x = theme::SPACE_1;
     for (label, icon, command) in [
@@ -124,7 +112,7 @@ fn toolbar(ui: &mut Ui, session: &EditSession, focus: Option<Focus>, commands: &
         let summary = format!(
             "{width}×{height} · {}프레임 · {}",
             session.project.frames.len(),
-            time_text(session.plan.total_us)
+            tenths_text(session.plan.total_us)
         );
         ui.add(
             egui::Label::new(
@@ -140,6 +128,7 @@ fn toolbar(ui: &mut Ui, session: &EditSession, focus: Option<Focus>, commands: &
 fn list(ui: &mut Ui, session: &mut EditSession, commands: &mut Vec<Command>) {
     ui.spacing_mut().item_spacing.y = theme::SPACE_1;
     ui.spacing_mut().scroll.dormant_handle_opacity = theme::SCROLL_DORMANT_OPACITY;
+    ui.spacing_mut().scroll.handle_min_length = theme::CONTROL;
     // 손잡이가 고른 줄의 테두리에 겹치지 않게 자리를 둔다.
     ui.spacing_mut().scroll.floating_allocated_width = theme::SPACE_2;
     let count = session.project.frames.len();
@@ -161,6 +150,8 @@ fn list(ui: &mut Ui, session: &mut EditSession, commands: &mut Vec<Command>) {
     }
     let scale = ui.ctx().pixels_per_point();
     let fit = [theme::THUMB.x, theme::THUMB.y].map(|side| (side * scale).round() as usize);
+    let (width, height) = session.project.output_size();
+    let picture = vec2(width as f32, height as f32);
     let output = scroll.show_rows(ui, theme::ROW_HEIGHT, count, |ui, rows| {
         let mut missing = Vec::new();
         for index in rows {
@@ -169,6 +160,7 @@ fn list(ui: &mut Ui, session: &mut EditSession, commands: &mut Vec<Command>) {
             let response = widgets::frame_row(
                 ui,
                 thumb,
+                picture,
                 index + 1,
                 session.project.frames[index].delay_ms,
                 session.selected.contains(&index),
@@ -204,8 +196,8 @@ fn center(ui: &mut Ui, session: &mut EditSession, commands: &mut Vec<Command>) {
     preview(ui, session, frame, commands);
     let time = format!(
         "{} / {}",
-        time_text(session.position_us()),
-        time_text(session.plan.total_us)
+        tenths_text(session.position_us()),
+        tenths_text(session.plan.total_us)
     );
     let enabled = session.enabled(Command::TogglePlay);
     let pressed = ui
@@ -347,12 +339,12 @@ fn panel(
     if let Some(draft) = &session.crop {
         match draft.rect {
             Some(rect) => {
-                let size = format!("{} × {}", rect.width, rect.height);
+                let size = format!("{}×{}", rect.width, rect.height);
                 ui.label(egui::RichText::new(size).font(theme::bold(theme::BODY)));
             }
             None => {
                 ui.label(
-                    egui::RichText::new("미리보기를 끌어 고르세요")
+                    egui::RichText::new("끌어서 자를 영역을 고르세요")
                         .size(theme::META)
                         .color(theme::MUTED),
                 );

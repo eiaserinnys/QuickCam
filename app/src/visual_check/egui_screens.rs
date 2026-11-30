@@ -114,7 +114,7 @@ fn save_model(stage: Stage) -> Box<SaveModel> {
         format: Format::Mp4,
         quality: Quality::High,
         estimate: Some(12_340_000),
-        summary: "00:12 · 960×540".into(),
+        summary: "960×540 · 00:12.0".into(),
         audio_missing: false,
         preview: None,
         confirm_discard: false,

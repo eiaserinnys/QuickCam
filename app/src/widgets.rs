@@ -361,6 +361,7 @@ pub fn muted(ui: &mut Ui, text: &str) {
 pub fn frame_row(
     ui: &mut Ui,
     thumb: Option<&TextureHandle>,
+    picture: egui::Vec2,
     number: usize,
     delay_ms: u32,
     selected: bool,
@@ -377,29 +378,41 @@ pub fn frame_row(
         )
     });
     let radius = CornerRadius::same(theme::RADIUS_INNER);
-    if selected {
-        ui.painter().rect_filled(rect, radius, theme::SURFACE_HOVER);
-    } else if response.hovered() {
-        ui.painter().rect_filled(rect, radius, theme::SURFACE);
+    let fill = if current {
+        Some(theme::CURRENT)
+    } else if selected {
+        Some(theme::SURFACE_HOVER)
+    } else {
+        response.hovered().then_some(theme::SURFACE)
+    };
+    if let Some(fill) = fill {
+        ui.painter().rect_filled(rect, radius, fill);
     }
-    let slot = Rect::from_min_size(
+    let area = Rect::from_min_size(
         rect.min + vec2(theme::SPACE_1, theme::SPACE_1),
         theme::THUMB,
     );
-    ui.painter().rect_filled(slot, radius, theme::SURFACE);
-    if let Some(texture) = thumb {
-        let size = texture.size_vec2();
-        let scale = (slot.width() / size.x).min(slot.height() / size.y);
-        egui::Image::new(texture)
-            .corner_radius(CornerRadius::same(theme::SPACE_1 as u8))
-            .paint_at(ui, Rect::from_center_size(slot.center(), size * scale));
+    let fit = (area.width() / picture.x).min(area.height() / picture.y);
+    let slot = Rect::from_center_size(area.center(), picture * fit);
+    let corner = CornerRadius::same(theme::RADIUS_THUMB);
+    match thumb {
+        Some(texture) => egui::Image::new(texture)
+            .corner_radius(corner)
+            .paint_at(ui, slot),
+        None => {
+            ui.painter().rect_filled(slot, corner, theme::SURFACE);
+        }
     }
-    let left = slot.right() + theme::SPACE_2;
+    let left = area.right() + theme::SPACE_2;
     ui.painter().text(
         pos2(left, rect.center().y),
         Align2::LEFT_BOTTOM,
         number.to_string(),
-        theme::font(theme::BODY),
+        if current {
+            theme::bold(theme::BODY)
+        } else {
+            theme::font(theme::BODY)
+        },
         theme::TEXT,
     );
     ui.painter().text(
@@ -409,14 +422,6 @@ pub fn frame_row(
         theme::font(theme::META),
         theme::MUTED,
     );
-    if current {
-        ui.painter().rect_stroke(
-            rect,
-            radius,
-            Stroke::new(theme::FOCUS_STROKE, theme::ACCENT),
-            StrokeKind::Inside,
-        );
-    }
     response
 }
 

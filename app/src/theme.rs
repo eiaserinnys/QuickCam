@@ -25,6 +25,8 @@ pub const DISABLED: Color32 = rgb([0x9a, 0xa0, 0xa8]);
 pub const ACCENT: Color32 = rgb(ACCENT_RGB);
 pub const ACCENT_HOVER: Color32 = rgb([0xbf, 0x2c, 0x36]);
 pub const ON_ACCENT: Color32 = rgb(WHITE_RGB);
+/// 목록에서 미리보기에 보이는 줄의 바탕. 고리 모양은 키보드 초점에만 쓴다.
+pub const CURRENT: Color32 = rgb([0xfa, 0xe7, 0xe8]);
 
 pub const TITLE: f32 = 16.0;
 pub const BODY: f32 = 14.0;
@@ -61,6 +63,7 @@ pub const LIST_WIDTH: f32 = 176.0;
 pub const PANEL_WIDTH: f32 = 168.0;
 pub const THUMB: egui::Vec2 = egui::vec2(64.0, 40.0);
 pub const ROW_HEIGHT: f32 = THUMB.y + 2.0 * SPACE_1;
+pub const RADIUS_THUMB: u8 = RADIUS_INNER - SPACE_1 as u8;
 pub const DIALOG_WIDTH: f32 = 280.0;
 /// 대화상자 뒤와 자를 영역 바깥을 덮는다.
 pub const SCRIM: Color32 = Color32::from_black_alpha(100);

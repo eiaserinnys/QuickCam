@@ -83,6 +83,31 @@ pub(super) fn check(harness: &mut Editor, file: &str, scale: f32, long: bool, ch
         format!("줄 {}개 중 고리 {ringed}개", rows.len()),
     );
 
+    let session = &harness.state().session;
+    let (cursor, selected) = (session.cursor(), session.selected().clone());
+    let wrong = (0..session.project().frames.len())
+        .filter_map(|index| {
+            let label = format!("프레임 {}", index + 1);
+            let row = harness.query_by_label(&label)?.rect();
+            let shown = rows.contains(&row);
+            let wanted = if index == cursor {
+                theme::CURRENT
+            } else if selected.contains(&index) {
+                theme::SURFACE_HOVER
+            } else {
+                theme::BACKGROUND
+            };
+            let found = shown.then(|| at(row.right() - theme::SPACE_2, row.center().y))?;
+            (differs(found, rgb(wanted)) > 3).then(|| format!("{label} {found:?}"))
+        })
+        .collect::<Vec<_>>();
+    record(
+        checks,
+        &format!("목록: 현재 줄, 고른 줄, 나머지 줄의 바탕: {file}"),
+        wrong.is_empty(),
+        wrong.join("; "),
+    );
+
     let (width, height) = harness.state().session.project().output_size();
     let picture = vec2(width as f32, height as f32);
     let fit = (theme::THUMB.x / picture.x).min(theme::THUMB.y / picture.y);
