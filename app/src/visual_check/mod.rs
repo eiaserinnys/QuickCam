@@ -68,7 +68,7 @@ pub fn run(folder: &Path) -> Result<()> {
     write_report(folder, &checks)?;
     // 실제 앱의 이벤트 루프는 이 프로세스에서 한 번만 만들 수 있어 마지막에 돈다.
     let script = Script::new(folder.to_owned(), checks.clone());
-    step(&checks, "실제 앱", crate::launch(Some(script)));
+    step(&checks, "실제 앱", crate::launch(Some(Box::new(script))));
     let failed = write_report(folder, &checks)?;
     if failed > 0 {
         bail!("확인 {failed}개가 실패했습니다. checks.md를 보세요.");

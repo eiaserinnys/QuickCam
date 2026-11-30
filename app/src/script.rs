@@ -73,6 +73,22 @@ pub struct Script {
 
 const DONE: usize = 100;
 
+/// 시각 검수나 측정처럼 실제 앱을 몰고 가는 대본.
+pub trait Drive {
+    fn advance(&mut self, app: &mut QuickCam);
+    fn finished(&self) -> bool;
+}
+
+impl Drive for Script {
+    fn advance(&mut self, app: &mut QuickCam) {
+        Script::advance(self, app);
+    }
+
+    fn finished(&self) -> bool {
+        Script::finished(self)
+    }
+}
+
 impl Script {
     pub fn new(folder: PathBuf, checks: Checks) -> Self {
         Self {

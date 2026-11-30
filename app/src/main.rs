@@ -1,8 +1,10 @@
-//! 퀵캠. 인자 없이 켜면 녹화 앱, `--selftest`와 `--visual-check`는 CI용이다.
+//! 퀵캠. 인자 없이 켜면 녹화 앱, `--selftest`, `--visual-check`, `--measure`는 CI용이다.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(windows)]
 mod bar;
+#[cfg(windows)]
+mod measure;
 #[cfg(windows)]
 mod recorder_app;
 #[cfg(windows)]
@@ -31,6 +33,8 @@ fn main() -> std::process::ExitCode {
     let result = match (command.as_deref().and_then(|c| c.to_str()), folder) {
         (Some("--selftest"), Some(folder)) => selftest::run(&folder),
         (Some("--visual-check"), Some(folder)) => visual_check::run(&folder),
+        (Some("--measure"), Some(folder)) => measure::run(&folder, arguments.collect()),
+        (Some("--testbed"), Some(scene)) => measure::testbed(&scene, arguments.collect()),
         _ => launch(None),
     };
     match result {
@@ -43,7 +47,7 @@ fn main() -> std::process::ExitCode {
 }
 
 #[cfg(windows)]
-fn launch(script: Option<script::Script>) -> anyhow::Result<()> {
+fn launch(script: Option<Box<dyn script::Drive>>) -> anyhow::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("퀵캠")

@@ -34,7 +34,7 @@ pub struct Recorded {
     pub audio: AudioStatus,
 }
 
-fn now_us() -> u64 {
+pub fn now_us() -> u64 {
     let (mut counter, mut frequency) = (0, 0);
     // 윈도우 XP부터 실패하지 않는다.
     let _ = unsafe { QueryPerformanceFrequency(&mut frequency) };
