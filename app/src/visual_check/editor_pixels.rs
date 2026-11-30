@@ -23,16 +23,16 @@ fn rgb(color: egui::Color32) -> Pixel {
     [color.r(), color.g(), color.b()]
 }
 
-/// 흐림에 걸리지 않고 온전히 보이는 목록 줄.
+/// 흐림에 걸리지 않고 온전히 보이는 목록 줄. 흐림은 더 넘길 것이 있는 쪽에만 생긴다.
 fn rows(harness: &Editor, height: f32) -> Vec<Rect> {
-    let top = theme::TOOLBAR_HEIGHT;
-    let top = top
-        + if harness.state().session.list_offset() > 0.0 {
-            FADE
-        } else {
-            0.0
-        };
-    let bottom = height - theme::SPACE_4 - FADE;
+    let session = &harness.state().session;
+    let count = session.project().frames.len() as f32;
+    let content = count * (theme::ROW_HEIGHT + theme::SPACE_1) - theme::SPACE_1;
+    let bottom = height - theme::SPACE_4;
+    let hidden = content - (bottom - theme::TOOLBAR_HEIGHT) - session.list_offset();
+    let fade = |more: bool| if more { FADE } else { 0.0 };
+    let top = theme::TOOLBAR_HEIGHT + fade(session.list_offset() > 0.5);
+    let bottom = bottom - fade(hidden > 0.5);
     harness
         .root()
         .query_all_by(|node| node.role() == Role::ListBoxOption)
@@ -76,11 +76,18 @@ pub(super) fn check(harness: &mut Editor, file: &str, scale: f32, long: bool, ch
             })
         })
         .count();
+    let current = format!("프레임 {}", harness.state().session.cursor() + 1);
+    let measured = harness
+        .query_by_label(&current)
+        .is_some_and(|row| rows.contains(&row.rect()));
     record(
         checks,
         &format!("목록: 줄에 초점 고리 모양이 없다: {file}"),
-        !rows.is_empty() && ringed == 0,
-        format!("줄 {}개 중 고리 {ringed}개", rows.len()),
+        measured && ringed == 0,
+        format!(
+            "줄 {}개 중 고리 {ringed}개, 현재 줄 포함 {measured}",
+            rows.len()
+        ),
     );
 
     let session = &harness.state().session;
