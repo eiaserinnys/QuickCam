@@ -5,8 +5,8 @@
 
 ## 참고한 프로젝트
 
-녹화 무음 채우기와 Media Foundation 프레임 시각 처리는
-[winshotx](https://github.com/MuniBond/winshotx)(MIT, Copyright (c) 2026 munir)의 방식을 참고했습니다.
+녹화 무음 채우기와 Media Foundation Sink Writer로 mp4를 쓰는 방식은
+[winshotx](https://github.com/MuniBond/winshotx)(MIT, Copyright (c) 2026 munir)를 참고했습니다.
 코드를 옮기지는 않았습니다.
 
 ## 크레이트
