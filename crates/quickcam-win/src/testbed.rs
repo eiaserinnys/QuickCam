@@ -14,6 +14,8 @@ use windows::Win32::Graphics::Gdi::{
     DeleteObject, EndPaint, FillRect, HDC, InvalidateRect, PAINTSTRUCT, SRCCOPY, SelectObject,
     UpdateWindow,
 };
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+use windows::Win32::System::Com::CLSCTX_ALL;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
 use windows::Win32::System::Threading::GetCurrentProcess;
@@ -241,9 +243,19 @@ pub fn show_pattern(area: Rect) -> Result<()> {
     }
 }
 
+/// 시험음을 실제로 어떻게 냈는지. 녹음이 조용하면 어느 쪽 문제인지 가른다.
+#[derive(Clone, Debug, Default)]
+pub struct Played {
+    pub device: String,
+    pub volume: f32,
+    pub muted: bool,
+    /// 장치에 쓴 소리 표본 가운데 0이 아닌 것의 수.
+    pub loud_frames: u64,
+}
+
 /// 검은 창을 띄우고, `tones`마다 흰색으로 번쩍이면서 같은 때에 소리를 낸다.
-/// 번쩍임을 그린 때(QPC 마이크로초)를 돌려준다.
-pub fn show_flashes(area: Rect, tones: &[Tone], length_us: u64) -> Result<Vec<u64>> {
+/// 번쩍임을 그린 때(QPC 마이크로초)와 소리를 낸 내용을 돌려준다.
+pub fn show_flashes(area: Rect, tones: &[Tone], length_us: u64) -> Result<(Vec<u64>, Played)> {
     PAINT.set(Paint::Flash(false));
     let hwnd = create(area, "QuickCam testbed flash")?;
     let schedule = tones.to_vec();
@@ -260,10 +272,10 @@ pub fn show_flashes(area: Rect, tones: &[Tone], length_us: u64) -> Result<Vec<u6
         PAINT.set(Paint::Flash(false));
         repaint(hwnd);
     }
-    sound
+    let played = sound
         .join()
         .map_err(|_| anyhow::anyhow!("시험음 재생이 중단됐습니다"))??;
-    Ok(painted)
+    Ok((painted, played))
 }
 
 fn wait_until(at_us: u64) {
@@ -274,11 +286,19 @@ fn wait_until(at_us: u64) {
 }
 
 /// 기본 출력 장치로 낸다. 장치 시계로 계산해 각 소리의 첫 표본이 `at_us`에 나가게 한다.
-fn play(tones: &[Tone], length_us: u64) -> Result<()> {
+fn play(tones: &[Tone], length_us: u64) -> Result<Played> {
     initialize_mta().ok()?;
     let device = DeviceEnumerator::new()?
         .get_default_device(Direction::Render)
         .context("소리 출력 장치가 없습니다")?;
+    let endpoint: IAudioEndpointVolume =
+        unsafe { device.as_immdevice().Activate(CLSCTX_ALL, None)? };
+    let mut played_log = Played {
+        device: device.get_friendlyname()?,
+        volume: unsafe { endpoint.GetMasterVolumeLevelScalar()? },
+        muted: unsafe { endpoint.GetMute()? }.as_bool(),
+        loud_frames: 0,
+    };
     let mut client = device.get_iaudioclient()?;
     let wave = WaveFormat::new(16, 16, SampleType::Int, TONE_RATE as usize, 2, None);
     client.initialize_client(
@@ -316,6 +336,7 @@ fn play(tones: &[Tone], length_us: u64) -> Result<()> {
                         (seconds * f64::from(tone.frequency) * std::f64::consts::TAU).sin()
                             * 16_000.0
                     });
+                played_log.loud_frames += u64::from(value as i16 != 0);
                 let sample = (value as i16).to_le_bytes();
                 bytes.extend_from_slice(&sample);
                 bytes.extend_from_slice(&sample);
@@ -326,7 +347,7 @@ fn play(tones: &[Tone], length_us: u64) -> Result<()> {
         thread::sleep(Duration::from_millis(5));
     }
     client.stop_stream()?;
-    Ok(())
+    Ok(played_log)
 }
 
 #[derive(Clone, Copy, Debug, Default)]

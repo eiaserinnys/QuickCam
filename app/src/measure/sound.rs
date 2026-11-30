@@ -95,7 +95,9 @@ pub fn run(folder: &Path, report: &mut Report) -> Result<()> {
     let mut clock = RecordingClock::new(start_us);
     clock.pause(pause_us);
     clock.resume(resume_us);
-    let painted: Vec<u64> = serde_json::from_slice(&fs::read(&log)?)?;
+    let source: Value = serde_json::from_slice(&fs::read(&log)?)?;
+    let painted: Vec<u64> = serde_json::from_value(source["painted_us"].clone())?;
+    report.insert("source".into(), source);
     let schedule: Vec<Value> = tones(first_us)
         .iter()
         .zip(&painted)

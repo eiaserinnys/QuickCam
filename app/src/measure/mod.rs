@@ -133,9 +133,16 @@ pub fn testbed(scene: &Path, arguments: Vec<OsString>) -> Result<()> {
         Some("flash") => {
             let first_us: u64 = argument(&arguments, 4)?.parse()?;
             let log = PathBuf::from(argument(&arguments, 5)?);
-            let painted =
+            let (painted, played) =
                 testbed::show_flashes(area, &sound::tones(first_us), sound::TONE_LENGTH_US)?;
-            fs::write(log, serde_json::to_vec(&painted)?)?;
+            let played = json!({
+                "painted_us": painted,
+                "device": played.device,
+                "volume": played.volume,
+                "muted": played.muted,
+                "loud_frames": played.loud_frames,
+            });
+            fs::write(log, serde_json::to_vec(&played)?)?;
             Ok(())
         }
         _ => bail!("모르는 시험 창"),
