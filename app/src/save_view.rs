@@ -327,7 +327,14 @@ fn status_line(ui: &mut Ui, model: &SaveModel) {
             let (area, response) =
                 ui.allocate_exact_size(vec2(width, theme::SAVE_STATUS_HEIGHT), Sense::hover());
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
-            widgets::paint_tabular(ui, area.left_center(), &text, &font, theme::TEXT);
+            widgets::paint_tabular(
+                ui,
+                area.left_center(),
+                &text,
+                &font,
+                theme::TEXT,
+                ui.text_valign(),
+            );
         }
         Stage::Saved(name) => result(ui, "저장했습니다", theme::TEXT, name),
         Stage::Failed(reason) => result(ui, "저장하지 못했습니다", theme::ACCENT, reason),

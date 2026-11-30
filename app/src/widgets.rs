@@ -1,5 +1,6 @@
 //! 알약 단추, 아이콘 단추, 세그먼트, 스위치, 숫자 칸, 프레임 목록 줄, 재생 줄.
 
+use egui::text::LayoutJob;
 use egui::{
     Align, Align2, Color32, CornerRadius, FontId, Layout, Pos2, Rect, Response, Role, Sense,
     Stroke, StrokeKind, TextureHandle, Ui, WidgetInfo, pos2, vec2,
@@ -369,7 +370,14 @@ pub fn playback_row(ui: &mut Ui, playing: bool, time: &str) -> Option<Transport>
                 let (rect, response) =
                     ui.allocate_exact_size(vec2(width, theme::CONTROL), Sense::hover());
                 response.widget_info(|| WidgetInfo::labeled(Role::Label, true, time));
-                paint_tabular(ui, rect.left_center(), time, &font, theme::MUTED);
+                paint_tabular(
+                    ui,
+                    rect.left_center(),
+                    time,
+                    &font,
+                    theme::MUTED,
+                    Align::BOTTOM,
+                );
             });
         },
     );
@@ -400,21 +408,25 @@ pub fn tabular_width(ui: &Ui, text: &str, font: &FontId) -> f32 {
 }
 
 /// 숫자는 같은 폭 칸의 가운데에, 다른 글자는 제 폭대로 놓는다.
+///
+/// egui는 줄 높이를 화소로 올린 뒤 남는 몫을 `valign`으로 나눠, 100% 배율에서는 글이 한 화소
+/// 갈린다. 옆 라벨과 같은 줄에 서려면 `ui.text_valign()`을 넘긴다.
 pub fn paint_tabular(
     ui: &Ui,
     left_center: Pos2,
     text: &str,
     font: &FontId,
     color: Color32,
+    valign: Align,
 ) -> Rect {
     let digit = digit_width(ui, font);
     let mut x = left_center.x;
     let mut height = 0.0_f32;
     for c in text.chars() {
         let cell = tabular_cell(ui, digit, c, font);
-        let galley = ui
-            .painter()
-            .layout_no_wrap(c.to_string(), font.clone(), color);
+        let mut job = LayoutJob::simple(c.to_string(), font.clone(), color, f32::INFINITY);
+        job.sections[0].format.valign = valign;
+        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
         height = height.max(galley.size().y);
         ui.painter().galley(
             pos2(

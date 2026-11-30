@@ -225,7 +225,14 @@ fn recording(ui: &mut Ui, elapsed: Duration, paused: bool, actions: &mut Vec<Bar
         widgets::tabular_width(ui, "00:00", &font).max(widgets::tabular_width(ui, &time, &font));
     let (area, response) = ui.allocate_exact_size(vec2(width, theme::CONTROL), Sense::hover());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "지난 시간"));
-    widgets::paint_tabular(ui, area.left_center(), &time, &font, theme::TEXT);
+    widgets::paint_tabular(
+        ui,
+        area.left_center(),
+        &time,
+        &font,
+        theme::TEXT,
+        egui::Align::BOTTOM,
+    );
     ui.add_space(theme::BAR_GROUP_GAP);
     let (label, icon, action) = if paused {
         ("계속", Icon::Play, BarAction::Resume)
