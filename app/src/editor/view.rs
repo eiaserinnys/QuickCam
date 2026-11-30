@@ -140,6 +140,8 @@ fn toolbar(ui: &mut Ui, session: &EditSession, focus: Option<Focus>, commands: &
 fn list(ui: &mut Ui, session: &mut EditSession, commands: &mut Vec<Command>) {
     ui.spacing_mut().item_spacing.y = theme::SPACE_1;
     ui.spacing_mut().scroll.dormant_handle_opacity = theme::SCROLL_DORMANT_OPACITY;
+    // 손잡이가 고른 줄의 테두리에 겹치지 않게 자리를 둔다.
+    ui.spacing_mut().scroll.floating_allocated_width = theme::SPACE_2;
     let count = session.project.frames.len();
     let height = ui.available_height();
     let mut scroll = ScrollArea::vertical()

@@ -6,6 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::Result;
+use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, Pos2, Vec2, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -59,7 +60,8 @@ const IMAGE_SCALE: f32 = 0.9;
 fn picture_of(sample: Sample, index: usize) -> Vec<u8> {
     let (width, height) = sample.size;
     let (unit_x, unit_y) = (width / 16, height / 9);
-    let step = index as u32 % 12;
+    // 이웃한 프레임이 같으면 하나로 합쳐지므로 칸은 늘 자리를 옮긴다.
+    let step = 4 + index as u32 % 10;
     (0..height)
         .flat_map(|y| (0..width).map(move |x| (x, y)))
         .flat_map(|(x, y)| {
@@ -72,8 +74,7 @@ fn picture_of(sample: Sample, index: usize) -> Vec<u8> {
             } else if (y / unit_y) % 2 == 0 {
                 [0xc9, 0xd1, 0xdc]
             } else {
-                // 프레임마다 달라야 같은 프레임으로 합쳐지지 않는다.
-                [0xf4, 0xf5, (index % 251) as u8]
+                [0xf4, 0xf5, 0xf7]
             }
         })
         .collect()
@@ -150,7 +151,11 @@ pub(super) fn click_with(harness: &mut Editor, modifiers: Modifiers, label: &str
 }
 
 pub(super) fn type_delay(harness: &mut Editor, text: &str) {
-    click(harness, "지연");
+    // 「지연」은 글 라벨에도 있어 입력 칸을 역할로 고른다.
+    harness
+        .get_by_role_and_label(Role::TextInput, "지연")
+        .click();
+    harness.run_steps(4);
     press_with(harness, Modifiers::COMMAND, Key::A);
     harness.event(Event::Text(text.to_owned()));
     harness.run_steps(2);
@@ -250,6 +255,7 @@ pub fn scenes_to_png(folder: &Path, checks: &Checks) -> Result<()> {
         for (name, sample, size, setup) in scenes() {
             let mut harness = open(&work, sample, size, scale)?;
             setup(&mut harness);
+            harness.remove_cursor();
             settle(&mut harness);
             let file = file_name(name, scale);
             harness

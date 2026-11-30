@@ -90,6 +90,16 @@ pub fn operations(folder: &Path, checks: &Checks) -> Result<()> {
     );
 
     click(&mut harness, "프레임 2");
+    let row = focused_label(&harness);
+    click(&mut harness, "다음");
+    let button = focused_label(&harness);
+    check(
+        "14 초점: 목록 줄이나 단추를 마우스로 누른 뒤",
+        row == "저장" && button == "저장",
+        format!("줄 `{row}`, 단추 `{button}`"),
+    );
+
+    click(&mut harness, "프레임 2");
     click_with(&mut harness, Modifiers::SHIFT, "프레임 5");
     let range = selected(&harness);
     click_with(&mut harness, Modifiers::COMMAND, "프레임 3");

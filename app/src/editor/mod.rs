@@ -226,16 +226,10 @@ impl EditSession {
         }
         for command in clicked {
             request = self.run(&context, command).or(request);
-            // 누른 단추가 꺼지면 초점이 갈 곳을 잃는다.
-            let button = matches!(
-                command,
-                Command::Undo
-                    | Command::Redo
-                    | Command::Delete
-                    | Command::DeleteBefore
-                    | Command::DeleteAfter
-            );
-            if button && !self.enabled(command) {
+            // egui는 다른 곳을 누르면 초점을 비운다. 갈 곳을 따로 정하지 않은 동작은
+            // 「저장」에 둔다. 누른 단추가 꺼질 때도 같다.
+            let lost = context.memory(|memory| memory.focused().is_none());
+            if self.focus.is_none() && (lost || !self.enabled(command)) {
                 self.focus = Some(Focus::Save);
             }
         }
@@ -295,6 +289,7 @@ impl EditSession {
             }
             Command::ClearCrop => {
                 self.edit(|history, project, _| history.set_crop(project, None));
+                self.focus = Some(Focus::Crop);
             }
             Command::Select(index, pick) => self.select(index, pick),
             Command::SelectAll => {
