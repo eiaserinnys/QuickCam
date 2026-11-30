@@ -21,7 +21,9 @@ MAX_PIXELS = 2
 
 
 def run(*arguments):
-    return subprocess.run(arguments, check=True, capture_output=True)
+    return subprocess.run(
+        arguments, check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=300
+    )
 
 
 def pcm_from_file(path):

@@ -22,13 +22,15 @@ def make(path, delay_ms, leak):
     )
     subprocess.run(
         [
-            "ffmpeg", "-v", "error", "-y",
+            "ffmpeg", "-nostdin", "-v", "error", "-y",
             "-f", "lavfi", "-i", "color=black:size=64x64:rate=30:duration=4",
             "-f", "lavfi", "-i", f"aevalsrc='{tone}':sample_rate=48000:duration=4",
             "-vf", f"geq=lum='if({flash},255,0)':cb=128:cr=128",
-            "-c:a", "aac", "-b:a", "192k", str(path / "sound.mp4"),
+            "-c:a", "aac", "-b:a", "192k", "-t", "4", str(path / "sound.mp4"),
         ],
         check=True,
+        stdin=subprocess.DEVNULL,
+        timeout=120,
     )
 
 

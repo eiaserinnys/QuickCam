@@ -108,6 +108,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "ffmpeg 설치 실패" }
 
       - name: 판정기 확인
+        timeout-minutes: 5
         run: |
           $env:PYTHONUTF8 = "1"
           python scripts/measure/analyze_check.py
