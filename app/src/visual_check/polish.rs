@@ -14,7 +14,7 @@ use image::RgbaImage;
 
 use super::editor_scenes::{self, PLAIN, click, drag_crop, settle};
 use super::egui_screens::{MARGIN, Scene, State, bar_model, harness, save_model};
-use super::pixels::{differs, ink_middle, ink_rows, painted_runs, pixels, sample};
+use super::pixels::{differs, ink_middle, ink_rows, painted_runs, pixels, sample, strongest};
 use crate::bar::BarMode;
 use crate::save_view::Stage;
 use crate::script::{Checks, record};
@@ -274,7 +274,8 @@ fn save_status(checks: &Checks, scale: f32) -> Result<()> {
         ),
         ("버리기 확인", Stage::Ready, true, "저장하지 않고 버릴까요?"),
     ];
-    // 다섯 글의 첫 글자 「저」가 그려진 첫 줄과 끝 줄(창 안 px).
+    // 다섯 글의 첫 글자 「저」가 그려진 첫 줄과 끝 줄(창 안 px). 글 색이 달라 가장 진한 화소에
+    // 견주어 가장자리를 가른다.
     let mut rows = Vec::new();
     for (when, stage, confirm, text) in stages {
         let mut form = save(stage, confirm, scale);
@@ -285,7 +286,8 @@ fn save_status(checks: &Checks, scale: f32) -> Result<()> {
                 rows_of(at.center().y, at.left(), at.left() + 12.0).shrink2(egui::vec2(0.0, 2.0));
             let behind = sample(&image, pos2(at.left() - 6.0, at.center().y), scale);
             let margin = (MARGIN * scale) as u32;
-            ink_rows(&image, glyph, behind, 40, scale)
+            let strongest = strongest(&image, glyph, behind, scale);
+            ink_rows(&image, glyph, behind, strongest / 6, scale)
                 .map(|(first, last)| (first - margin, last - margin))
         });
         rows.push((when, found));

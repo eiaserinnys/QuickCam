@@ -18,6 +18,15 @@ pub(super) fn sample(image: &RgbaImage, at: Pos2, scale: f32) -> [u8; 4] {
         .0
 }
 
+/// 구간 안에서 바탕과 가장 많이 다른 화소의 차이.
+pub(super) fn strongest(image: &RgbaImage, area: Rect, behind: [u8; 4], scale: f32) -> u8 {
+    pixels(area.top(), area.bottom(), scale)
+        .flat_map(|y| pixels(area.left(), area.right(), scale).map(move |x| (x, y)))
+        .map(|(x, y)| differs(image.get_pixel(x, y).0, behind))
+        .max()
+        .unwrap_or(0)
+}
+
 /// 구간 안에서 바탕과 `least` 넘게 다른 화소의 위아래 끝 가운데(px).
 pub(super) fn ink_middle(
     image: &RgbaImage,
