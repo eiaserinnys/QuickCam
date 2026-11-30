@@ -1,0 +1,20 @@
+[package]
+name = "quickcam"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+anyhow.workspace = true
+egui = { version = "0.37", default-features = false }
+eframe = { version = "0.37", default-features = false, features = ["wgpu"] }
+egui_kittest = { version = "0.37", features = ["wgpu"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+quickcam-core = { path = "../crates/quickcam-core" }
+quickcam-win = { path = "../crates/quickcam-win" }
+raw-window-handle = "0.6"
+rfd = "0.17"
+serde.workspace = true
+serde_json.workspace = true
