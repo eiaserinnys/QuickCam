@@ -18,14 +18,22 @@ jobs:
           Get-ChildItem C:\ProgramData\chocolatey\lib\ffmpeg -Recurse -Filter ffmpeg.exe | ForEach-Object FullName
           ffmpeg -version | Select-Object -First 1
       - shell: pwsh
-        timeout-minutes: 3
+        timeout-minutes: 5
         run: |
-          function Try-Ffmpeg($label, $list) {
-            $p = Start-Process ffmpeg -ArgumentList $list -PassThru -NoNewWindow -RedirectStandardError "$label.txt"
-            $null = $p.Handle
-            if (-not $p.WaitForExit(40000)) { taskkill /T /F /PID $p.Id | Out-Null; "$label TIMEOUT" } else { "$label exit $($p.ExitCode)" }
-            Get-Content "$label.txt" | Select-Object -Last 8
-          }
-          Try-Ffmpeg video "-nostdin -hide_banner -y -f lavfi -i color=black:size=64x64:rate=30:duration=4 -vf geq=lum='if(between(T,1,1.1),255,0)':cb=128:cr=128 -t 4 v.mp4"
-          Try-Ffmpeg audio "-nostdin -hide_banner -y -f lavfi -i aevalsrc='0.5*sin(2*PI*500*t)*between(t,1.0,1.1)':sample_rate=48000:duration=4 -c:a aac -t 4 a.m4a"
-          Try-Ffmpeg both "-nostdin -hide_banner -y -f lavfi -i color=black:size=64x64:rate=30:duration=4 -f lavfi -i aevalsrc='0.5*sin(2*PI*500*t)*between(t,1.0,1.1)':sample_rate=48000:duration=4 -vf geq=lum='if(between(T,1,1.1),255,0)':cb=128:cr=128 -c:a aac -t 4 b.mp4"
+          @'
+          import subprocess, shutil, sys
+          print("which", shutil.which("ffmpeg"))
+          base = ["-nostdin", "-hide_banner", "-y", "-f", "lavfi", "-i", "color=black:size=64x64:rate=30:duration=4",
+                  "-f", "lavfi", "-i", "aevalsrc='0.5*sin(2*PI*500*t)*between(t,1.0,1.1)+0.5*sin(2*PI*650*t)*between(t,2.0,2.1)':sample_rate=48000:duration=4",
+                  "-vf", "geq=lum='if(between(T,1,1.1)+between(T,2,2.1),255,0)':cb=128:cr=128", "-c:a", "aac", "-b:a", "192k", "-t", "4"]
+          for label, exe in (("shim", "ffmpeg"), ("real", r"C:\ProgramData\chocolatey\lib\ffmpeg\tools\ffmpeg\bin\ffmpeg.exe")):
+              with open(label + ".txt", "wb") as log:
+                  p = subprocess.Popen([exe, *base, label + ".mp4"], stdin=subprocess.DEVNULL, stderr=log)
+                  try:
+                      print(label, "exit", p.wait(30))
+                  except subprocess.TimeoutExpired:
+                      print(label, "TIMEOUT")
+                      subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)])
+              print(open(label + ".txt", errors="replace").read()[-3000:])
+          '@ | Set-Content probe.py
+          python probe.py
