@@ -247,6 +247,83 @@ def judge_display(name, measured):
     return {"name": name, "errors_px": checks, "failures": failures, "measured": measured}
 
 
+# 대기 중 막대 끌기. 따로 적지 않은 조작은 녹화할 곳과 틀이 커서만큼, 막대는 1px 안에서 같이 움직인다.
+DRAG_CASES = (
+    "padding", "fps", "record-drag", "width-field", "below", "to-top",
+    "window", "record-click", "recording-drag",
+)
+STILL_CASES = {"width-field", "window", "record-click", "recording-drag"}
+RECORDING_CASES = {"record-click", "recording-drag"}
+MAX_BAR_DRAG_PIXELS = 1
+
+
+def moved(before, now):
+    return {
+        key: [now[key][0] - before[key][0], now[key][1] - before[key][1]]
+        for key in ("region", "frame", "bar")
+    }
+
+
+def judge_drag_case(case, work):
+    name, before, after = case["name"], case["before"], case["after"]
+    held = case["held"]
+    failures = []
+    moments = [(label, places) for label, places in (("held", held), ("after", after)) if places]
+    result = {"name": name, "by": case["by"], "recording": case["recording"]}
+    for label, places in moments:
+        result[label] = moved(before, places)
+        result[label]["bar_minus_frame"] = [
+            result[label]["bar"][i] - result[label]["frame"][i] for i in (0, 1)
+        ]
+    if name not in ("record-click",) and held is None:
+        failures.append("놓기 전 값을 재지 못했습니다")
+    if case["recording"] != (name in RECORDING_CASES):
+        failures.append(f"녹화 중이 {case['recording']}입니다")
+    if name == "to-top":
+        # 막대 위 끝이 작업 영역 위 끝에서 멈추고 틀 아래로 뒤집히지 않는다.
+        for label, places in moments:
+            bar, region = places["bar"], places["region"]
+            if abs(bar[1] - work[1]) > MAX_BAR_DRAG_PIXELS:
+                failures.append(f"{label}: 막대 위 끝 {bar[1]} (작업 영역 {work[1]})")
+            if bar[1] + bar[3] > region[1]:
+                failures.append(f"{label}: 막대가 틀 위에 있지 않습니다")
+            if result[label]["region"] != result[label]["frame"]:
+                failures.append(f"{label}: 영역과 틀의 이동량이 다릅니다")
+        if held and held["region"] != after["region"]:
+            failures.append("놓은 뒤 커서를 따라 더 움직였습니다")
+    else:
+        wanted = [0, 0] if name in STILL_CASES else case["by"]
+        for label, _ in moments:
+            found = result[label]
+            if found["region"] != wanted or found["frame"] != wanted:
+                failures.append(
+                    f"{label}: 영역 {found['region']}, 틀 {found['frame']} (기대 {wanted})"
+                )
+            if any(abs(found["bar"][i] - wanted[i]) > MAX_BAR_DRAG_PIXELS for i in (0, 1)):
+                failures.append(f"{label}: 막대 {found['bar']} (기대 {wanted})")
+    if name == "below":
+        for label, places in moments:
+            if places["bar"][1] < places["region"][1] + places["region"][3]:
+                failures.append(f"{label}: 막대가 틀 아래에 있지 않습니다")
+    if name == "width-field":
+        result["selected_px"] = case.get("selected_px")
+        if not case.get("selected_px"):
+            failures.append("가로 칸의 글이 골라지지 않았습니다")
+    result["failures"] = failures
+    return result
+
+
+def judge_drag(name, measured):
+    failures = [measured["error"]] if "error" in measured else []
+    cases = [judge_drag_case(case, measured["work"]) for case in measured.get("cases", [])]
+    missing = [wanted for wanted in DRAG_CASES if wanted not in {case["name"] for case in cases}]
+    if missing:
+        failures.append(f"재지 못한 조작: {missing}")
+    failures += [f"{case['name']}: {text}" for case in cases for text in case["failures"]]
+    return {"name": name, "scale": measured.get("scale"), "monitor": measured.get("monitor"),
+            "cases": cases, "failures": failures}
+
+
 def load(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
@@ -287,11 +364,17 @@ def main(folder):
         judge_display(name, load(path) if (path := folder / f"{name}.json").exists() else {})
         for name in names
     ]
+    names = (folder / "drag-cases.txt").read_text(encoding="utf-8-sig").split()
+    report["drag"] = [
+        judge_drag(name, load(path) if (path := folder / f"{name}.json").exists() else {})
+        for name in names
+    ]
     failures = (
         [f"sound: {text}" for text in report["sound"]["failures"]]
         + [f"memory: {text}" for text in report["memory"]["failures"]]
         + [f"encode {case['size']}: {text}" for case in report["encode"] for text in case["failures"]]
         + [f"{case['name']}: {text}" for case in report["display"] for text in case["failures"]]
+        + [f"{case['name']}: {text}" for case in report["drag"] for text in case["failures"]]
     )
     report["failures"] = failures
     (folder / "report.json").write_text(
@@ -311,6 +394,13 @@ def main(folder):
             for case in report["encode"]
         },
         "display": {case["name"]: case["errors_px"] for case in report["display"]},
+        "drag": {
+            group["name"]: {
+                case["name"]: {key: case.get(key) for key in ("held", "after", "recording")}
+                for case in group["cases"]
+            }
+            for group in report["drag"]
+        },
     }
     print(json.dumps(summary, ensure_ascii=False, indent=1))
     for text in failures:

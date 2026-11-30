@@ -6,7 +6,7 @@ use std::ffi::c_void;
 use anyhow::{Context, Result};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, BitBlt, CLEARTYPE_QUALITY, CreateCompatibleDC, CreateDIBSection, CreateFontW,
+    ANTIALIASED_QUALITY, BeginPaint, BitBlt, CreateCompatibleDC, CreateDIBSection, CreateFontW,
     CreateSolidBrush, DEFAULT_CHARSET, DIB_RGB_COLORS, DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX,
     DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, EndPaint, FW_NORMAL, FillRect,
     GetStockObject, GetTextExtentPoint32W, HBITMAP, HDC, HFONT, InvalidateRect, NULL_PEN,
@@ -23,7 +23,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_PAINT, WM_RBUTTONDOWN, WM_SETCURSOR, WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
     WS_VISIBLE,
 };
-use windows::core::{PCWSTR, w};
+use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::screen::{self, Monitor, Rect, WindowInfo};
 
@@ -40,6 +40,8 @@ pub struct OverlayStyle {
     pub label_height: i32,
     pub padding: i32,
     pub gap: i32,
+    /// GDI 글꼴 이름.
+    pub font: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -223,7 +225,7 @@ fn point_at(hwnd: HWND) {
                 };
                 state.highlight = Some(Highlight {
                     rect,
-                    label: format!("{} × {}", rect.width, rect.height),
+                    label: format!("{}×{}", rect.width, rect.height),
                 });
             }
         }
@@ -313,9 +315,9 @@ fn draw(state: &State) {
             DEFAULT_CHARSET,
             Default::default(),
             Default::default(),
-            CLEARTYPE_QUALITY,
+            ANTIALIASED_QUALITY,
             0,
-            w!("Malgun Gothic"),
+            &HSTRING::from(state.style.font),
         )
     };
     let gap = scaled(state.style.gap);

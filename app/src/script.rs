@@ -15,6 +15,7 @@ use crate::bar::BarAction;
 use crate::recorder_app::QuickCam;
 use crate::save_view::Stage;
 use crate::theme;
+use crate::visual_check::bar_drags::BarDrags;
 
 #[derive(Clone)]
 pub struct Check {
@@ -82,6 +83,7 @@ pub struct Script {
     summary: String,
     /// 창 모서리를 끄는 스레드. 크기 바꾸기는 앱 스레드가 입력을 받아야 하므로 따로 끈다.
     dragging: Option<std::thread::JoinHandle<()>>,
+    bar_drags: BarDrags,
 }
 
 const DONE: usize = 100;
@@ -165,6 +167,7 @@ impl Script {
             planned: (0, 1, (0, 0)),
             summary: String::new(),
             dragging: None,
+            bar_drags: BarDrags::default(),
         }
     }
 
@@ -220,6 +223,15 @@ impl Script {
         }
         match self.step {
             0 if self.waited(2500) => {
+                match self.bar_drags.ready(app, &self.checks) {
+                    Ok(true) => {}
+                    Ok(false) => return,
+                    Err(error) => {
+                        record(&self.checks, "앱 흐름", false, format!("{error:#}"));
+                        self.finish(app);
+                        return;
+                    }
+                }
                 self.picture(app, "app-ready.png", true);
                 let corner = app.hwnd().and_then(screen::window_rect);
                 let clipped = corner.is_some_and(|rect| {
@@ -236,8 +248,19 @@ impl Script {
                 self.next();
             }
             1 | 3 => {
-                self.stir(app);
+                if !self.bar_drags.busy() {
+                    self.stir(app);
+                }
                 if self.step == 1 && self.waited(1500) {
+                    match self.bar_drags.recording(app, &self.checks) {
+                        Ok(true) => {}
+                        Ok(false) => return,
+                        Err(error) => {
+                            record(&self.checks, "앱 흐름", false, format!("{error:#}"));
+                            self.finish(app);
+                            return;
+                        }
+                    }
                     self.picture(app, "app-recording.png", true);
                     app.bar_action(BarAction::Pause);
                     self.next();

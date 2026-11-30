@@ -1,11 +1,14 @@
 //! 화면을 PNG로 남기고 조작(초점, Tab, Esc, 넘침, 실패 상태, 끌기)을 잰다.
 //! egui 화면과 편집기는 egui_kittest로, Win32 틀과 덮개는 실제로 띄워 입력을 넣고 화면을 찍는다.
 
+pub mod bar_drags;
 mod desktop;
 mod editor_operations;
 mod editor_pixels;
 mod editor_scenes;
 mod egui_screens;
+mod pixels;
+mod polish;
 mod probe;
 
 use std::fs;
@@ -69,6 +72,7 @@ pub fn run(folder: &Path) -> Result<()> {
         "편집기 조작",
         editor_operations::operations(folder, &checks),
     );
+    step(&checks, "화면 다듬기", polish::checks(folder, &checks));
     step(
         &checks,
         "녹화 틀",

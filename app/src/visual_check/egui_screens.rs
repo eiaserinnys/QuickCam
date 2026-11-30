@@ -16,16 +16,16 @@ use crate::script::{Checks, record};
 use crate::theme;
 
 /// egui_kittest가 내용 둘레에 두는 여백.
-const MARGIN: f32 = 8.0;
+pub(super) const MARGIN: f32 = 8.0;
 
-enum Scene {
+pub(super) enum Scene {
     Bar(BarModel, Vec<BarAction>),
     Save(Box<SaveModel>, Vec<SaveAction>),
 }
 
-struct State {
+pub(super) struct State {
     scene: Scene,
-    size: Vec2,
+    pub(super) size: Vec2,
 }
 
 fn draw(ui: &mut egui::Ui, state: &mut State) {
@@ -78,7 +78,7 @@ fn sample_picture(context: &egui::Context) -> egui::TextureHandle {
     )
 }
 
-fn harness(scene: Scene, scale: f32) -> Harness<'static, State> {
+pub(super) fn harness(scene: Scene, scale: f32) -> Harness<'static, State> {
     let state = State {
         scene,
         size: Vec2::ZERO,
@@ -97,18 +97,21 @@ fn harness(scene: Scene, scale: f32) -> Harness<'static, State> {
     harness
 }
 
-fn bar_model(mode: BarMode) -> BarModel {
+pub(super) fn bar_model(mode: BarMode) -> BarModel {
+    // 앱이 정하는 것과 같다: 녹화 중에는 끌리지 않는다.
+    let movable = !matches!(mode, BarMode::Recording { .. });
     BarModel {
         mode,
         window_target: false,
         size_text: ["960".into(), "540".into()],
         fps: 30,
         audio: true,
+        movable,
         focus: None,
     }
 }
 
-fn save_model(stage: Stage) -> Box<SaveModel> {
+pub(super) fn save_model(stage: Stage) -> Box<SaveModel> {
     Box::new(SaveModel {
         stage,
         format: Format::Mp4,
@@ -134,6 +137,7 @@ fn scenes() -> Vec<(&'static str, Scene)> {
 
     let mut window = bar_model(BarMode::Ready);
     window.window_target = true;
+    window.movable = false;
     window.audio = false;
     window.size_text = ["3840".into(), "2160".into()];
     let mut gif = save_model(Stage::Ready);
@@ -165,6 +169,8 @@ fn scenes() -> Vec<(&'static str, Scene)> {
         ("save-silent", Scene::Save(silent, Vec::new())),
         ("save-saving", save(Stage::Saving(0.42))),
         ("save-saved", save(Stage::Saved(long_name))),
+        // Pretendard에 없는 한자는 맑은 고딕으로 나온다.
+        ("save-hanja", save(Stage::Saved("퀵캠-漢字錄畫.mp4".into()))),
         ("save-failed", save(Stage::Failed(long_reason))),
         (
             "save-too-large",

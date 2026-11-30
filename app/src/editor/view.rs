@@ -24,8 +24,8 @@ pub(super) fn show(ui: &mut Ui, session: &mut EditSession) -> Vec<Command> {
 
     let toolbar_area = Rect::from_min_size(full.min, vec2(full.width(), theme::TOOLBAR_HEIGHT));
     let body = Rect::from_min_max(
-        pos2(full.left() + theme::SPACE_4, toolbar_area.bottom()),
-        full.max - vec2(theme::SPACE_4, theme::SPACE_4),
+        pos2(full.left() + theme::EDITOR_PADDING, toolbar_area.bottom()),
+        full.max - vec2(theme::EDITOR_PADDING, theme::EDITOR_PADDING),
     );
     let list_area = Rect::from_min_size(body.min, vec2(theme::LIST_WIDTH, body.height()));
     let panel_area = Rect::from_min_max(
@@ -33,13 +33,13 @@ pub(super) fn show(ui: &mut Ui, session: &mut EditSession) -> Vec<Command> {
         body.max,
     );
     let center_area = Rect::from_min_max(
-        pos2(list_area.right() + theme::SPACE_4, body.top()),
-        pos2(panel_area.left() - theme::SPACE_4, body.bottom()),
+        pos2(list_area.right() + theme::EDITOR_PADDING, body.top()),
+        pos2(panel_area.left() - theme::EDITOR_PADDING, body.bottom()),
     );
 
     area(
         &mut root,
-        toolbar_area.shrink2(vec2(theme::SPACE_4, theme::SPACE_3)),
+        toolbar_area.shrink(theme::EDITOR_PADDING),
         Layout::left_to_right(Align::Center),
         |ui| toolbar(ui, session, focus, &mut commands),
     );
@@ -104,7 +104,7 @@ fn toolbar(ui: &mut Ui, session: &EditSession, focus: Option<Focus>, commands: &
                     "저장",
                     Kind::Primary,
                     None,
-                    Some(theme::PANEL_WIDTH / 2.0),
+                    Some(theme::SAVE_BUTTON_WIDTH),
                 )
             },
         );
@@ -222,7 +222,7 @@ fn preview(ui: &mut Ui, session: &mut EditSession, frame: Rect, commands: &mut V
     ui.painter().rect_stroke(
         frame,
         radius,
-        Stroke::new(1.0, theme::BORDER),
+        Stroke::new(theme::BORDER_WIDTH, theme::BORDER),
         StrokeKind::Inside,
     );
     let current = session.picture_key(session.cursor);
@@ -230,10 +230,14 @@ fn preview(ui: &mut Ui, session: &mut EditSession, frame: Rect, commands: &mut V
         Some((_, Ok(texture))) => texture.clone(),
         Some((key, Err(_))) if *key == current => {
             // 틀 안에 얹기만 한다. 부모의 배치를 옮기면 재생 줄이 따라 올라온다.
-            let inside = frame.shrink(theme::SPACE_4);
+            let line = ui
+                .ctx()
+                .fonts_mut(|fonts| fonts.row_height(&theme::bold(theme::BODY)));
+            let height = line + theme::SPACE_2 + theme::CONTROL;
+            let mut inside = frame.shrink(theme::SPACE_4);
+            inside.min.y = frame.center().y - height / 2.0;
             let layout = Layout::top_down(Align::Center);
             let mut notice = ui.new_child(UiBuilder::new().max_rect(inside).layout(layout));
-            notice.add_space(inside.height() / 2.0 - theme::CONTROL);
             notice.label(
                 egui::RichText::new("프레임을 읽지 못했습니다")
                     .font(theme::bold(theme::BODY))
@@ -247,7 +251,7 @@ fn preview(ui: &mut Ui, session: &mut EditSession, frame: Rect, commands: &mut V
         // 아직 풀지 못했으면 빈 틀만 둔다.
         _ => return,
     };
-    let room = frame.shrink(theme::SPACE_2);
+    let room = frame.shrink(theme::PREVIEW_INSET);
     let size = texture.size_vec2();
     let scale = (room.width() / size.x).min(room.height() / size.y).min(1.0);
     let image = Rect::from_center_size(room.center(), size * scale);
@@ -337,19 +341,14 @@ fn panel(
         widgets::button(ui, label, kind, None, Some(theme::PANEL_WIDTH))
     };
     if let Some(draft) = &session.crop {
-        match draft.rect {
-            Some(rect) => {
-                let size = format!("{}×{}", rect.width, rect.height);
-                ui.label(egui::RichText::new(size).font(theme::bold(theme::BODY)));
-            }
-            None => {
-                ui.label(
-                    egui::RichText::new("자를 영역을 끌어 고르세요")
-                        .size(theme::META)
-                        .color(theme::MUTED),
-                );
-            }
-        }
+        let status = match draft.rect {
+            Some(rect) => egui::RichText::new(format!("{}×{}", rect.width, rect.height))
+                .font(theme::bold(theme::BODY)),
+            None => egui::RichText::new("자를 영역을 끌어 고르세요")
+                .size(theme::META)
+                .color(theme::MUTED),
+        };
+        line(ui, theme::CONTROL, |ui| ui.label(status));
         for (label, kind, command, own) in [
             ("적용", Kind::Primary, Command::ApplyCrop, Focus::CropApply),
             (
@@ -405,23 +404,22 @@ fn delay(
         session.delay_shown = Some(shown);
         session.delay_text = shown.1.to_string();
     }
-    ui.label(
-        egui::RichText::new("지연")
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = theme::CAPTION_GAP;
+        let caption = egui::RichText::new("지연")
             .size(theme::META)
-            .color(theme::MUTED),
-    );
-    ui.allocate_ui_with_layout(
-        vec2(theme::PANEL_WIDTH, theme::CONTROL),
-        Layout::left_to_right(Align::Center),
-        |ui| {
-            ui.spacing_mut().item_spacing.x = theme::SPACE_1;
+            .color(theme::MUTED);
+        line(ui, theme::CAPTION_HEIGHT, |ui| ui.label(caption));
+        line(ui, theme::CONTROL, |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
             let field = widgets::number_field(ui, "지연", &mut session.delay_text);
             if field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
                 commands.push(Command::ApplyDelay);
                 session.focus = Some(Focus::DelayApply);
             }
+            ui.add_space(theme::UNIT_GAP);
             widgets::muted(ui, "ms");
-            ui.add_space(theme::SPACE_1);
+            ui.add_space(theme::SPACE_2);
             let rest = ui.available_width();
             press(
                 ui,
@@ -431,6 +429,18 @@ fn delay(
                 commands,
                 |ui| widgets::button(ui, "적용", Kind::Secondary, None, Some(rest)),
             );
+        });
+    });
+}
+
+/// 패널 폭의 정한 높이 한 줄. 내용은 세로 가운데에 왼쪽부터 놓는다.
+fn line<R>(ui: &mut Ui, height: f32, content: impl FnOnce(&mut Ui) -> R) {
+    ui.allocate_ui_with_layout(
+        vec2(theme::PANEL_WIDTH, height),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.set_min_height(height);
+            content(ui);
         },
     );
 }
@@ -439,7 +449,7 @@ fn confirm(ui: &Ui, session: &mut EditSession, focus: Option<Focus>, commands: &
     let frame = Frame::new()
         .fill(theme::BACKGROUND)
         .corner_radius(CornerRadius::same(theme::RADIUS))
-        .inner_margin(Margin::same(theme::SPACE_6 as i8));
+        .inner_margin(Margin::same(theme::DIALOG_PADDING as i8));
     Modal::new(Id::unique("discard"))
         .backdrop_color(theme::SCRIM)
         .frame(frame)

@@ -4,7 +4,11 @@
 #[cfg(windows)]
 mod bar;
 #[cfg(windows)]
+mod bar_gesture;
+#[cfg(windows)]
 mod editor;
+#[cfg(windows)]
+mod icons;
 #[cfg(windows)]
 mod measure;
 #[cfg(windows)]

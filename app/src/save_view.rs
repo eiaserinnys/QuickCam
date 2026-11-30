@@ -1,13 +1,12 @@
 //! 녹화를 마친 뒤의 저장 창. 그리기만 하고 동작은 앱이 한다.
 
-use egui::{CornerRadius, Frame, Margin, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{
+    CornerRadius, Frame, Margin, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2,
+};
 use quickcam_core::Quality;
 
 use crate::theme;
 use crate::widgets::{self, Kind};
-
-const LABEL_WIDTH: f32 = 80.0;
-const FOOTER_HEIGHT: f32 = 64.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
@@ -81,9 +80,9 @@ pub fn show(ui: &mut Ui, model: &mut SaveModel) -> (f32, Vec<SaveAction>) {
     let response = ui.scope_builder(egui::UiBuilder::new().max_rect(space), |ui| {
         Frame::new()
             .fill(theme::BACKGROUND)
-            .inner_margin(Margin::same(theme::SPACE_6 as i8))
+            .inner_margin(Margin::same(theme::DIALOG_PADDING as i8))
             .show(ui, |ui| {
-                let width = theme::SAVE_WIDTH - 2.0 * theme::SPACE_6;
+                let width = theme::SAVE_WIDTH - 2.0 * theme::DIALOG_PADDING;
                 ui.set_width(width);
                 ui.spacing_mut().item_spacing.y = theme::SPACE_2;
                 preview(ui, model, width);
@@ -92,14 +91,7 @@ pub fn show(ui: &mut Ui, model: &mut SaveModel) -> (f32, Vec<SaveAction>) {
                 let idle = !matches!(model.stage, Stage::Saving(_)) && !model.confirm_discard;
                 ui.add_enabled_ui(idle, |ui| choices(ui, model, &mut actions));
                 ui.add_space(theme::SPACE_2);
-                ui.allocate_ui_with_layout(
-                    vec2(width, FOOTER_HEIGHT),
-                    egui::Layout::bottom_up(egui::Align::Min),
-                    |ui| {
-                        ui.set_min_size(vec2(width, FOOTER_HEIGHT));
-                        footer(ui, model, focus, width, &mut actions);
-                    },
-                );
+                footer(ui, model, focus, width, &mut actions);
             })
             .response
     });
@@ -143,17 +135,16 @@ fn preview(ui: &mut Ui, model: &SaveModel, width: f32) {
     let radius = CornerRadius::same(theme::RADIUS_INNER);
     ui.painter().rect_filled(area, radius, theme::SURFACE);
     if let Some(texture) = &model.preview {
+        let room = area.shrink(theme::PREVIEW_INSET);
         let size = texture.size_vec2();
-        let scale = (area.width() / size.x).min(area.height() / size.y).min(1.0);
-        let image = egui::Rect::from_center_size(area.center(), size * scale);
-        egui::Image::new(texture)
-            .corner_radius(radius)
-            .paint_at(ui, image);
+        let scale = (room.width() / size.x).min(room.height() / size.y).min(1.0);
+        let image = Rect::from_center_size(room.center(), size * scale);
+        egui::Image::new(texture).paint_at(ui, image);
     }
     ui.painter().rect_stroke(
         area,
         radius,
-        Stroke::new(1.0, theme::BORDER),
+        Stroke::new(theme::BORDER_WIDTH, theme::BORDER),
         StrokeKind::Inside,
     );
 }
@@ -161,7 +152,10 @@ fn preview(ui: &mut Ui, model: &SaveModel, width: f32) {
 fn row(ui: &mut Ui, label: &str, content: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        let (area, _) = ui.allocate_exact_size(vec2(LABEL_WIDTH, theme::CONTROL), Sense::hover());
+        let (area, _) = ui.allocate_exact_size(
+            vec2(theme::SAVE_LABEL_WIDTH, theme::CONTROL),
+            Sense::hover(),
+        );
         ui.painter().text(
             area.left_center(),
             egui::Align2::LEFT_CENTER,
@@ -201,8 +195,33 @@ fn choices(ui: &mut Ui, model: &mut SaveModel, actions: &mut Vec<SaveAction>) {
     });
 }
 
-/// 아래에서 위로 놓는다: 단추 줄, 그 위에 상태 글.
+/// 상태 줄과 단추 줄. 어느 단계에서도 자리가 같다.
 fn footer(
+    ui: &mut Ui,
+    model: &SaveModel,
+    focus: Option<SaveFocus>,
+    width: f32,
+    actions: &mut Vec<SaveAction>,
+) {
+    let (area, _) = ui.allocate_exact_size(vec2(width, theme::SAVE_FOOTER_HEIGHT), Sense::hover());
+    let status = Rect::from_min_size(area.min, vec2(width, theme::SAVE_STATUS_HEIGHT));
+    let buttons = Rect::from_min_size(
+        pos2(area.left(), status.bottom() + theme::SPACE_2),
+        vec2(width, theme::CONTROL),
+    );
+    let line = |ui: &mut Ui, rect: Rect| {
+        ui.new_child(
+            UiBuilder::new()
+                .max_rect(rect)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        )
+    };
+    // 단추를 먼저 만들어야 Tab이 결과의 파일 이름보다 단추에 먼저 닿는다.
+    button_row(&mut line(ui, buttons), model, focus, width, actions);
+    status_line(&mut line(ui, status), model);
+}
+
+fn button_row(
     ui: &mut Ui,
     model: &SaveModel,
     focus: Option<SaveFocus>,
@@ -214,50 +233,16 @@ fn footer(
                 first: (&str, SaveAction, Option<SaveFocus>),
                 second: (&str, SaveAction, Option<SaveFocus>),
                 actions: &mut Vec<SaveAction>| {
-        ui.allocate_ui_with_layout(
-            vec2(width, theme::CONTROL),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                ui.spacing_mut().item_spacing.x = theme::SPACE_2;
-                for ((label, action, wanted), kind) in
-                    [(first, Kind::Primary), (second, Kind::Secondary)]
-                {
-                    let response = widgets::button(ui, label, kind, None, Some(half));
-                    if wanted.is_some() && focus == wanted {
-                        response.request_focus();
-                    }
-                    if response.clicked() {
-                        actions.push(action);
-                    }
-                }
-            },
-        );
-    };
-    let strong = |ui: &mut Ui, text: &str, color: egui::Color32| {
-        ui.label(
-            egui::RichText::new(text)
-                .font(theme::bold(theme::BODY))
-                .color(color),
-        );
-    };
-    // 상태와 그 대상을 한 줄에 둔다.
-    let result = |ui: &mut Ui, state: &str, color: egui::Color32, detail: &str| {
-        ui.allocate_ui_with_layout(
-            vec2(width, theme::SPACE_6),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                strong(ui, state, color);
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(detail)
-                            .size(theme::META)
-                            .color(theme::MUTED),
-                    )
-                    .selectable(true)
-                    .truncate(),
-                );
-            },
-        );
+        ui.spacing_mut().item_spacing.x = theme::SPACE_2;
+        for ((label, action, wanted), kind) in [(first, Kind::Primary), (second, Kind::Secondary)] {
+            let response = widgets::button(ui, label, kind, None, Some(half));
+            if wanted.is_some() && focus == wanted {
+                response.request_focus();
+            }
+            if response.clicked() {
+                actions.push(action);
+            }
+        }
     };
 
     if model.confirm_discard {
@@ -267,7 +252,6 @@ fn footer(
             ("버리기", SaveAction::Discard, None),
             actions,
         );
-        strong(ui, "저장하지 않고 버릴까요?", theme::TEXT);
         return;
     }
     match &model.stage {
@@ -281,40 +265,71 @@ fn footer(
             }
         }
         Stage::Saving(progress) => {
-            let (bar, _) =
-                ui.allocate_exact_size(vec2(width, theme::PROGRESS_HEIGHT), Sense::hover());
+            let bar =
+                Rect::from_center_size(ui.max_rect().center(), vec2(width, theme::PROGRESS_HEIGHT));
             let radius = theme::pill(bar.height());
             ui.painter().rect_filled(bar, radius, theme::SURFACE);
             let mut done = bar;
             done.set_width((width * progress.clamp(0.0, 1.0)).max(bar.height()));
             ui.painter().rect_filled(done, radius, theme::ACCENT);
-            strong(
-                ui,
-                &format!("저장 중 {:.0}%", progress * 100.0),
-                theme::TEXT,
-            );
         }
-        Stage::Saved(name) => {
-            pair(
-                ui,
-                (
-                    "폴더 열기",
-                    SaveAction::OpenFolder,
-                    Some(SaveFocus::OpenFolder),
-                ),
-                ("닫기", SaveAction::Close, None),
-                actions,
-            );
-            result(ui, "저장했습니다", theme::TEXT, name);
+        Stage::Saved(_) => pair(
+            ui,
+            (
+                "폴더 열기",
+                SaveAction::OpenFolder,
+                Some(SaveFocus::OpenFolder),
+            ),
+            ("닫기", SaveAction::Close, None),
+            actions,
+        ),
+        Stage::Failed(_) => pair(
+            ui,
+            ("다시 시도", SaveAction::Save, Some(SaveFocus::Retry)),
+            ("닫기", SaveAction::Close, None),
+            actions,
+        ),
+    }
+}
+
+/// 상태와 그 대상을 한 줄에 둔다.
+fn status_line(ui: &mut Ui, model: &SaveModel) {
+    let strong = |ui: &mut Ui, text: &str, color: egui::Color32| {
+        ui.label(
+            egui::RichText::new(text)
+                .font(theme::bold(theme::BODY))
+                .color(color),
+        );
+    };
+    let result = |ui: &mut Ui, state: &str, color: egui::Color32, detail: &str| {
+        strong(ui, state, color);
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(detail)
+                    .size(theme::META)
+                    .color(theme::MUTED),
+            )
+            .selectable(true)
+            .truncate(),
+        );
+    };
+
+    if model.confirm_discard {
+        strong(ui, "저장하지 않고 버릴까요?", theme::TEXT);
+        return;
+    }
+    match &model.stage {
+        Stage::Ready => {}
+        Stage::Saving(progress) => {
+            let text = format!("저장 중 {:.0}%", progress * 100.0);
+            let font = theme::bold(theme::BODY);
+            let width = widgets::tabular_width(ui, &text, &font);
+            let (area, response) =
+                ui.allocate_exact_size(vec2(width, theme::SAVE_STATUS_HEIGHT), Sense::hover());
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
+            widgets::paint_tabular(ui, area.left_center(), &text, &font, theme::TEXT);
         }
-        Stage::Failed(reason) => {
-            pair(
-                ui,
-                ("다시 시도", SaveAction::Save, Some(SaveFocus::Retry)),
-                ("닫기", SaveAction::Close, None),
-                actions,
-            );
-            result(ui, "저장하지 못했습니다", theme::ACCENT, reason);
-        }
+        Stage::Saved(name) => result(ui, "저장했습니다", theme::TEXT, name),
+        Stage::Failed(reason) => result(ui, "저장하지 못했습니다", theme::ACCENT, reason),
     }
 }

@@ -17,7 +17,7 @@ use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetSystemMetrics, GetWindowRect, GetWindowTextW,
+    EnumWindows, GetClassNameW, GetCursorPos, GetSystemMetrics, GetWindowRect, GetWindowTextW,
     GetWindowThreadProcessId, HWND_TOPMOST, IsIconic, IsWindow, IsWindowVisible,
     MONITORINFOF_PRIMARY, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
     SM_YVIRTUALSCREEN, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
@@ -356,6 +356,13 @@ pub fn set_capture_excluded(hwnd: isize, excluded: bool) -> bool {
         WDA_NONE
     };
     unsafe { SetWindowDisplayAffinity(handle(hwnd), affinity) }.is_ok()
+}
+
+/// 마우스 커서의 화면 좌표.
+pub fn cursor_position() -> (i32, i32) {
+    let mut point = POINT::default();
+    let _ = unsafe { GetCursorPos(&mut point) };
+    (point.x, point.y)
 }
 
 pub fn move_window(hwnd: isize, x: i32, y: i32) {
