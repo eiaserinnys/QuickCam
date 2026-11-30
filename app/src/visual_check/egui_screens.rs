@@ -166,6 +166,10 @@ fn scenes() -> Vec<(&'static str, Scene)> {
         ("save-saving", save(Stage::Saving(0.42))),
         ("save-saved", save(Stage::Saved(long_name))),
         ("save-failed", save(Stage::Failed(long_reason))),
+        (
+            "save-too-large",
+            save(Stage::Failed(quickcam_win::mp4::TOO_LARGE.into())),
+        ),
         ("save-confirm", Scene::Save(confirm, Vec::new())),
     ]
 }

@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, anyhow};
 use quickcam_core::Quality;
 use quickcam_core::audio::AudioFormat;
 use quickcam_core::estimate::{MP4_AUDIO_BITRATE, mp4_dimensions, mp4_video_bitrate};
@@ -12,18 +12,22 @@ use quickcam_core::plan::SavePlan;
 use quickcam_core::project::Project;
 use windows::Win32::Media::MediaFoundation::{
     CODECAPI_AVEncMPVDefaultBPictureCount, IMFAttributes, IMFMediaBuffer, IMFMediaType,
-    IMFSinkWriter, MF_MT_AUDIO_AVG_BYTES_PER_SECOND, MF_MT_AUDIO_BITS_PER_SAMPLE,
-    MF_MT_AUDIO_BLOCK_ALIGNMENT, MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND,
-    MF_MT_AVG_BITRATE, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE,
-    MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_MPEG2_PROFILE, MF_MT_PIXEL_ASPECT_RATIO,
-    MF_MT_SUBTYPE, MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, MF_TRANSCODE_CONTAINERTYPE, MF_VERSION,
-    MFAudioFormat_AAC, MFAudioFormat_PCM, MFCreateAttributes, MFCreateMediaType,
-    MFCreateMemoryBuffer, MFCreateSample, MFCreateSinkWriterFromURL, MFMediaType_Audio,
-    MFMediaType_Video, MFSTARTUP_FULL, MFShutdown, MFStartup, MFTranscodeContainerType_MPEG4,
-    MFVideoFormat_H264, MFVideoFormat_RGB32, MFVideoInterlace_Progressive, eAVEncH264VProfile_Main,
+    IMFSinkWriter, MF_E_INVALIDMEDIATYPE, MF_MT_AUDIO_AVG_BYTES_PER_SECOND,
+    MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_BLOCK_ALIGNMENT, MF_MT_AUDIO_NUM_CHANNELS,
+    MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_AVG_BITRATE, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_RATE,
+    MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_MPEG2_PROFILE,
+    MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE, MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS,
+    MF_TRANSCODE_CONTAINERTYPE, MF_VERSION, MFAudioFormat_AAC, MFAudioFormat_PCM,
+    MFCreateAttributes, MFCreateMediaType, MFCreateMemoryBuffer, MFCreateSample,
+    MFCreateSinkWriterFromURL, MFMediaType_Audio, MFMediaType_Video, MFSTARTUP_FULL, MFShutdown,
+    MFStartup, MFTranscodeContainerType_MPEG4, MFVideoFormat_H264, MFVideoFormat_RGB32,
+    MFVideoInterlace_Progressive, eAVEncH264VProfile_Main,
 };
 use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
 use windows::core::{GUID, HSTRING};
+
+/// 저장 창의 실패 까닭 한 줄에 들어가는 길이다.
+pub const TOO_LARGE: &str = "mp4에는 큽니다. 자르거나 GIF로";
 
 /// 호출하는 스레드를 WinRT에 올리므로 화면 스레드가 아닌 곳에서 부른다.
 pub fn save_mp4(
@@ -63,7 +67,17 @@ fn encode(
         fps: project.fps.max(1),
         bitrate: mp4_video_bitrate(width, height, project.fps, quality),
     };
-    let writer = Writer::open(out, video, format).context("mp4 인코더를 열지 못했습니다")?;
+    let writer = Writer::open(out, video, format).map_err(|error| {
+        // 3840x2160까지는 CPU 인코더가 받는 것을 쟀고, 7680x2160은 받지 않는다.
+        let refused = error
+            .downcast_ref::<windows::core::Error>()
+            .is_some_and(|cause| cause.code() == MF_E_INVALIDMEDIATYPE);
+        if refused && (width > 3840 || height > 2160) {
+            anyhow!(TOO_LARGE)
+        } else {
+            error.context("mp4 인코더를 열지 못했습니다")
+        }
+    })?;
 
     // 프레임의 시각을 그대로 쓴다. 긴 프레임은 녹화 FPS 간격으로 나눠 보내야 소리와 번갈아
     // 쓸 수 있고, 마지막 조각이 간격의 절반보다 짧으면 앞 조각에 붙인다.

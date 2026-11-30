@@ -19,6 +19,8 @@ MAX_SAVE_MB = 2048
 MAX_GROWTH_MB = 300
 MAX_PIXELS = 2
 MAX_LENGTH_ERROR_MS = 200
+# CPU 인코더가 열지 않는 크기는 저장 창에 이 까닭이 나와야 한다(mp4.rs의 TOO_LARGE).
+REFUSED_SIZES = {"7680x2160": "mp4에는 큽니다. 자르거나 GIF로"}
 
 
 def run(*arguments):
@@ -196,6 +198,10 @@ def judge_memory(runs):
 def judge_encode(folder, size, measured):
     result = {"size": size, "measured": measured, "failures": []}
     failures = result["failures"]
+    if size in REFUSED_SIZES:
+        if measured.get("error") != REFUSED_SIZES[size]:
+            failures.append(f"실패 까닭이 {measured.get('error')!r}입니다")
+        return result
     if "error" in measured or "mp4" not in measured:
         failures.append(measured.get("error", "잰 값이 없습니다"))
         return result
