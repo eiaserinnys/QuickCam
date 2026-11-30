@@ -10,8 +10,8 @@ use windows::Win32::Graphics::Dwm::{
 };
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, CreateCompatibleDC, CreateDIBSection,
-    DIB_RGB_COLORS, DeleteDC, DeleteObject, EnumDisplayMonitors, GetDC, GetMonitorInfoW, HDC,
-    HMONITOR, MONITORINFO, ReleaseDC, SRCCOPY, SelectObject,
+    CreateRoundRectRgn, DIB_RGB_COLORS, DeleteDC, DeleteObject, EnumDisplayMonitors, GetDC,
+    GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, ReleaseDC, SRCCOPY, SelectObject, SetWindowRgn,
 };
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Threading::GetCurrentProcessId;
@@ -329,6 +329,23 @@ pub fn place_window(hwnd: isize, rect: Rect) {
 
 pub fn set_window_title(hwnd: isize, title: &str) {
     let _ = unsafe { SetWindowTextW(handle(hwnd), &HSTRING::from(title)) };
+}
+
+pub fn window_size(hwnd: isize) -> Option<(i32, i32)> {
+    let mut rect = RECT::default();
+    unsafe { GetWindowRect(handle(hwnd), &mut rect) }.ok()?;
+    Some((rect.right - rect.left, rect.bottom - rect.top))
+}
+
+/// 창을 모서리가 둥근 사각형으로 자른다. `None`이면 원래 모양으로 되돌린다.
+pub fn shape_window(hwnd: isize, radius: Option<i32>) {
+    let region = radius
+        .zip(window_size(hwnd))
+        .map(|(radius, (width, height))| unsafe {
+            CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2)
+        });
+    // 성공하면 영역은 윈도우가 가진다.
+    unsafe { SetWindowRgn(handle(hwnd), region, true) };
 }
 
 /// 녹화와 화면 찍기에서 이 창을 뺀다(Windows 10 2004부터).

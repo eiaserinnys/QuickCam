@@ -44,30 +44,14 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(windows)]
 fn launch(script: Option<script::Script>) -> anyhow::Result<()> {
-    use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
-    use eframe::wgpu;
-
-    // 모서리가 둥근 투명 창은 DirectComposition 스왑체인에서만 된다.
-    let mut setup = WgpuSetupCreateNew::without_display_handle();
-    setup.instance_descriptor.backends = wgpu::Backends::DX12;
-    setup
-        .instance_descriptor
-        .backend_options
-        .dx12
-        .presentation_system = wgpu::Dx12SwapchainKind::DxgiFromVisual;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("퀵캠")
             .with_inner_size([700.0, theme::BAR_HEIGHT])
             .with_decorations(false)
-            .with_transparent(true)
             .with_resizable(false)
             .with_maximize_button(false)
             .with_always_on_top(),
-        wgpu_options: WgpuConfiguration {
-            wgpu_setup: WgpuSetup::CreateNew(setup),
-            ..Default::default()
-        },
         ..Default::default()
     };
     let scripted = script.is_some();

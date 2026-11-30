@@ -7,7 +7,7 @@ use crate::theme;
 use crate::widgets::{self, Kind};
 
 const LABEL_WIDTH: f32 = 80.0;
-const FOOTER_HEIGHT: f32 = 96.0;
+const FOOTER_HEIGHT: f32 = 64.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
@@ -217,13 +217,29 @@ fn footer(
         );
     };
     let strong = |ui: &mut Ui, text: &str, color: egui::Color32| {
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(text)
-                    .font(theme::bold(theme::BODY))
-                    .color(color),
-            )
-            .truncate(),
+        ui.label(
+            egui::RichText::new(text)
+                .font(theme::bold(theme::BODY))
+                .color(color),
+        );
+    };
+    // 상태와 그 대상을 한 줄에 둔다.
+    let result = |ui: &mut Ui, state: &str, color: egui::Color32, detail: &str| {
+        ui.allocate_ui_with_layout(
+            vec2(width, theme::SPACE_6),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                strong(ui, state, color);
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(detail)
+                            .size(theme::META)
+                            .color(theme::MUTED),
+                    )
+                    .selectable(true)
+                    .truncate(),
+                );
+            },
         );
     };
 
@@ -272,15 +288,7 @@ fn footer(
                 ("닫기", SaveAction::Close, None),
                 actions,
             );
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(name)
-                        .size(theme::META)
-                        .color(theme::MUTED),
-                )
-                .truncate(),
-            );
-            strong(ui, "저장했습니다", theme::TEXT);
+            result(ui, "저장했습니다", theme::TEXT, name);
         }
         Stage::Failed(reason) => {
             pair(
@@ -289,16 +297,7 @@ fn footer(
                 ("닫기", SaveAction::Close, None),
                 actions,
             );
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(reason)
-                        .size(theme::META)
-                        .color(theme::MUTED),
-                )
-                .selectable(true)
-                .truncate(),
-            );
-            strong(ui, "저장하지 못했습니다", theme::ACCENT);
+            result(ui, "저장하지 못했습니다", theme::ACCENT, reason);
         }
     }
 }

@@ -1,5 +1,6 @@
 //! Win32 녹화 틀과 고르기 덮개를 실제로 띄워 마우스와 키 입력을 넣고 화면을 찍는다.
 
+use std::fs;
 use std::path::Path;
 use std::process::Command;
 use std::sync::mpsc;
@@ -9,7 +10,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use quickcam_win::frame::{FrameEvent, RecordFrame};
 use quickcam_win::overlay::{self, PickMode, Picked};
-use quickcam_win::{Rect, Target, input, screen};
+use quickcam_win::{Recorder, Rect, Target, input, screen};
 
 use crate::script::{Checks, record, shot};
 use crate::theme;
@@ -266,5 +267,31 @@ fn pick_window(folder: &Path, checks: &Checks, screen_rect: Rect) -> Result<()> 
         result == format!("{:?}", Picked::Window(window.hwnd)),
         result,
     );
+    record_window(folder, checks, window.hwnd, rect)
+}
+
+/// 창 하나를 녹화해 크기와 첫 그림을 확인한다.
+fn record_window(folder: &Path, checks: &Checks, window: isize, rect: Rect) -> Result<()> {
+    let work = folder.join("window-project");
+    let recorder = Recorder::start(Target::Window(window), 10, false, &work)?;
+    pause(1500);
+    let project = recorder.stop()?.project;
+    let rgb = project.read_frame(&work, 0)?;
+    image::save_buffer(
+        folder.join("window-recording.png"),
+        &rgb,
+        project.width,
+        project.height,
+        image::ExtendedColorType::Rgb8,
+    )?;
+    let size = (project.width as i32, project.height as i32);
+    let drawn = rgb.iter().any(|&value| value > 200);
+    record(
+        checks,
+        "창 녹화",
+        size == (rect.width, rect.height) && drawn,
+        format!("{size:?}, 프레임 {}장", project.frames.len()),
+    );
+    fs::remove_dir_all(work)?;
     Ok(())
 }

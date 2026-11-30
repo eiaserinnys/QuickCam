@@ -45,6 +45,8 @@ pub struct QuickCam {
     mode: Mode,
     /// 막대를 놓은 자리.
     placed: Option<(i32, i32)>,
+    /// 둥글게 자른 막대 창의 크기.
+    shaped: Option<(i32, i32)>,
     minimized: bool,
     script: Option<Script>,
     /// 시각 검수 중에는 막대와 틀이 화면 찍기에 담겨야 한다.
@@ -85,6 +87,7 @@ impl QuickCam {
             bar,
             mode: Mode::Ready,
             placed: None,
+            shaped: None,
             minimized: false,
             visual_check: script.is_some(),
             script,
@@ -256,6 +259,10 @@ impl QuickCam {
                 self.send(ViewportCommand::Title("퀵캠 저장".into()));
                 self.send(ViewportCommand::Focus);
                 self.placed = None;
+                self.shaped = None;
+                if let Some(hwnd) = self.hwnd {
+                    screen::shape_window(hwnd, None);
+                }
             }
             Err(error) => {
                 let _ = std::fs::remove_dir_all(dir);
@@ -438,10 +445,7 @@ fn size_text(region: Rect) -> [String; 2] {
 
 impl eframe::App for QuickCam {
     fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
-        match self.mode {
-            Mode::Save(_) => theme::BACKGROUND.to_normalized_gamma_f32(),
-            _ => [0.0; 4],
-        }
+        theme::BACKGROUND.to_normalized_gamma_f32()
     }
 
     /// 창이 최소화돼 그리지 않을 때도 불린다.
@@ -475,6 +479,7 @@ impl eframe::App for QuickCam {
             let (size, actions) = bar::show(ui, &mut self.bar);
             self.fit(size);
             self.place_bar(size);
+            self.round_bar();
             for action in actions {
                 self.bar_action(action);
             }

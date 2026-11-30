@@ -266,7 +266,9 @@ pub fn number_field(ui: &mut Ui, label: &str, text: &mut String) -> Response {
             .align(Align2::CENTER_CENTER)
             .margin(egui::Margin::ZERO),
     );
-    response.widget_info(|| WidgetInfo::text_edit(enabled, text.as_str(), text.as_str(), label));
+    response.widget_info(|| WidgetInfo::text_edit(enabled, text.as_str(), text.as_str(), ""));
+    ui.ctx()
+        .accesskit_node_builder(response.id, |node| node.set_label(label));
     focus_ring(ui, &response, rect, radius);
     response
 }

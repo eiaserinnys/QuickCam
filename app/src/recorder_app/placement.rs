@@ -45,6 +45,19 @@ impl QuickCam {
         }
     }
 
+    /// 막대 창을 틀의 곡률로 자른다.
+    pub(super) fn round_bar(&mut self) {
+        let Some(hwnd) = self.hwnd else {
+            return;
+        };
+        let size = screen::window_size(hwnd);
+        if self.shaped != size {
+            self.shaped = size;
+            let radius = f32::from(theme::RADIUS) * self.context.pixels_per_point();
+            screen::shape_window(hwnd, Some(radius.round() as i32));
+        }
+    }
+
     /// 막대는 틀 위에, 자리가 없으면 아래나 안쪽에 둔다.
     pub(super) fn place_bar(&mut self, size: egui::Vec2) {
         let (Some(hwnd), Ok(monitor)) = (self.hwnd, screen::monitor_for(self.region)) else {

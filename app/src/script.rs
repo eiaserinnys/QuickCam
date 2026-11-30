@@ -136,6 +136,17 @@ impl Script {
         match self.step {
             0 if self.waited(2500) => {
                 self.picture(app, "app-ready.png", true);
+                let corner = app.hwnd().and_then(screen::window_rect);
+                let clipped = corner.is_some_and(|rect| {
+                    screen::window_at(rect.x + 2, rect.y + 2) != app.hwnd()
+                        && screen::window_at(rect.x + rect.width / 2, rect.y + 2) == app.hwnd()
+                });
+                record(
+                    &self.checks,
+                    "막대 창의 모서리가 둥글게 잘린다",
+                    clipped,
+                    "",
+                );
                 app.bar_action(BarAction::Record);
                 self.next();
             }
