@@ -277,7 +277,7 @@ pub fn scenes_to_png(folder: &Path, checks: &Checks) -> Result<()> {
             }
             if name == "editor-min-crop" {
                 let hint = harness
-                    .query_by_label("끌어서 자를 영역을 고르세요")
+                    .query_by_label("자를 영역을 끌어 고르세요")
                     .map(|label| label.rect());
                 record(
                     checks,

@@ -344,7 +344,7 @@ fn panel(
             }
             None => {
                 ui.label(
-                    egui::RichText::new("끌어서 자를 영역을 고르세요")
+                    egui::RichText::new("자를 영역을 끌어 고르세요")
                         .size(theme::META)
                         .color(theme::MUTED),
                 );
