@@ -49,12 +49,14 @@ const fn case(name: &'static str, setup: Setup, grip: Grip, by: (i32, i32)) -> C
 }
 
 /// 막대는 끌어 옮긴 쪽을 지키므로 아래에 두는 조작 뒤에는 창 녹화가 온다. 녹화는 마지막이다.
-const CASES: [Case; 9] = [
+const CASES: [Case; 10] = [
     case("padding", Setup::Middle, Grip::Padding, (120, 80)),
     case("fps", Setup::Keep, Grip::Fps, (-80, 40)),
     case("record-drag", Setup::Keep, Grip::Record, (60, 40)),
     case("width-field", Setup::Middle, Grip::WidthField, (40, 0)),
     case("to-top", Setup::Middle, Grip::Padding, (0, -1000)),
+    // 영역은 화면 아래 끝에서 멈추고 커서만 막대 밖으로 더 내려간 채 놓는다.
+    case("to-bottom", Setup::Middle, Grip::Padding, (0, 700)),
     case("below", Setup::Top, Grip::Padding, (0, 200)),
     case("window", Setup::Window, Grip::Padding, (100, 60)),
     Case {

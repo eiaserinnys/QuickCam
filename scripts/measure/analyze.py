@@ -249,7 +249,7 @@ def judge_display(name, measured):
 
 # 대기 중 막대 끌기. 따로 적지 않은 조작은 녹화할 곳과 틀이 커서만큼, 막대는 1px 안에서 같이 움직인다.
 DRAG_CASES = (
-    "padding", "fps", "record-drag", "width-field", "to-top", "below",
+    "padding", "fps", "record-drag", "width-field", "to-top", "to-bottom", "below",
     "window", "record-click", "recording-drag",
 )
 STILL_CASES = {"width-field", "window", "record-click", "recording-drag"}
@@ -264,7 +264,7 @@ def moved(before, now):
     }
 
 
-def judge_drag_case(case, work):
+def judge_drag_case(case, work, monitor):
     name, before, after = case["name"], case["before"], case["after"]
     held = case["held"]
     failures = []
@@ -293,6 +293,12 @@ def judge_drag_case(case, work):
             failures.append("놓은 뒤 커서를 따라 더 움직였습니다")
     else:
         wanted = [0, 0] if name in STILL_CASES else case["by"]
+        if name == "to-bottom":
+            # 영역의 아래 끝이 화면 아래 끝에 닿는 만큼만 움직인다.
+            region = before["region"]
+            wanted = [0, monitor[1] + monitor[3] - region[1] - region[3]]
+            if held and held["region"] != after["region"]:
+                failures.append("놓은 뒤 커서를 따라 더 움직였습니다")
         for label, _ in moments:
             found = result[label]
             if found["region"] != wanted or found["frame"] != wanted:
@@ -315,7 +321,10 @@ def judge_drag_case(case, work):
 
 def judge_drag(name, measured):
     failures = [measured["error"]] if "error" in measured else []
-    cases = [judge_drag_case(case, measured["work"]) for case in measured.get("cases", [])]
+    cases = [
+        judge_drag_case(case, measured["work"], measured["monitor"])
+        for case in measured.get("cases", [])
+    ]
     missing = [wanted for wanted in DRAG_CASES if wanted not in {case["name"] for case in cases}]
     if missing:
         failures.append(f"재지 못한 조작: {missing}")
