@@ -48,12 +48,9 @@ pub fn save_gif(
 }
 
 pub(crate) fn new_encoder<W: Write>(writer: W, project: &Project) -> Result<gif::Encoder<W>> {
-    let mut encoder = gif::Encoder::new(
-        writer,
-        u16::try_from(project.width)?,
-        u16::try_from(project.height)?,
-        &[],
-    )?;
+    let (width, height) = project.output_size();
+    let mut encoder =
+        gif::Encoder::new(writer, u16::try_from(width)?, u16::try_from(height)?, &[])?;
     encoder.set_repeat(gif::Repeat::Infinite)?;
     Ok(encoder)
 }
@@ -66,8 +63,8 @@ pub(crate) fn delta_frame(
     quality: Quality,
     delay_cs: u64,
 ) -> Result<gif::Frame<'static>> {
-    let width = project.width as usize;
-    let height = project.height as usize;
+    let (width, height) = project.output_size();
+    let (width, height) = (width as usize, height as usize);
     let changed = |x: usize, y: usize| {
         let at = (y * width + x) * 3;
         previous.is_none_or(|previous| previous[at..at + 3] != rgb[at..at + 3])

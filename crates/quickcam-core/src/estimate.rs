@@ -34,7 +34,8 @@ pub fn mp4_video_bitrate(width: u32, height: u32, fps: u32, quality: Quality) ->
 }
 
 pub fn mp4_bytes(project: &Project, quality: Quality) -> u64 {
-    let (width, height) = mp4_dimensions(project.width, project.height);
+    let (width, height) = project.output_size();
+    let (width, height) = mp4_dimensions(width, height);
     let mut bitrate = u64::from(mp4_video_bitrate(width, height, project.fps, quality));
     if project.audio.is_some() {
         bitrate += u64::from(MP4_AUDIO_BITRATE);

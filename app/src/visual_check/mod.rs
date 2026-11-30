@@ -1,8 +1,12 @@
 //! 화면을 PNG로 남기고 조작(초점, Tab, Esc, 넘침, 실패 상태, 끌기)을 잰다.
-//! egui 화면은 egui_kittest로, Win32 틀과 덮개는 실제로 띄워 입력을 넣고 화면을 찍는다.
+//! egui 화면과 편집기는 egui_kittest로, Win32 틀과 덮개는 실제로 띄워 입력을 넣고 화면을 찍는다.
 
 mod desktop;
+mod editor_operations;
+mod editor_pixels;
+mod editor_scenes;
 mod egui_screens;
+mod probe;
 
 use std::fs;
 use std::path::Path;
@@ -54,6 +58,16 @@ pub fn run(folder: &Path) -> Result<()> {
         &checks,
         "egui 조작",
         egui_screens::operations(folder, &checks),
+    );
+    step(
+        &checks,
+        "편집기 화면",
+        editor_scenes::scenes_to_png(folder, &checks),
+    );
+    step(
+        &checks,
+        "편집기 조작",
+        editor_operations::operations(folder, &checks),
     );
     step(
         &checks,

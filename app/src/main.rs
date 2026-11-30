@@ -4,6 +4,8 @@
 #[cfg(windows)]
 mod bar;
 #[cfg(windows)]
+mod editor;
+#[cfg(windows)]
 mod recorder_app;
 #[cfg(windows)]
 mod save_session;

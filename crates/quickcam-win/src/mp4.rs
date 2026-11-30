@@ -39,7 +39,8 @@ fn encode(
 ) -> Result<()> {
     let plan = SavePlan::new(project);
     let sound = project.read_audio(dir)?;
-    let (width, height) = mp4_dimensions(project.width, project.height);
+    let source = project.output_size();
+    let (width, height) = mp4_dimensions(source.0, source.1);
     let audio = match &project.audio {
         Some(audio) => AudioSettingsBuilder::new()
             .sample_rate(audio.sample_rate)
@@ -67,7 +68,7 @@ fn encode(
         let rgb = project.read_frame(dir, planned.source)?;
         let picture = bgra_bottom_up(
             &rgb,
-            (project.width as usize, project.height as usize),
+            (source.0 as usize, source.1 as usize),
             (width as usize, height as usize),
         );
         let start = planned.start_us;

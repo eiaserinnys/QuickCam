@@ -25,6 +25,8 @@ pub const DISABLED: Color32 = rgb([0x9a, 0xa0, 0xa8]);
 pub const ACCENT: Color32 = rgb(ACCENT_RGB);
 pub const ACCENT_HOVER: Color32 = rgb([0xbf, 0x2c, 0x36]);
 pub const ON_ACCENT: Color32 = rgb(WHITE_RGB);
+/// 목록에서 미리보기에 보이는 줄의 바탕. 고리 모양은 키보드 초점에만 쓴다.
+pub const CURRENT: Color32 = rgb([0xfa, 0xe7, 0xe8]);
 
 pub const TITLE: f32 = 16.0;
 pub const BODY: f32 = 14.0;
@@ -52,6 +54,21 @@ pub const NUMBER_FIELD: f32 = 56.0;
 pub const SAVE_WIDTH: f32 = 400.0;
 pub const PREVIEW_HEIGHT: f32 = 160.0;
 pub const PROGRESS_HEIGHT: f32 = 8.0;
+/// 편집기 창의 처음 크기, 가장 작은 크기, 작업 영역에서 차지할 몫.
+pub const EDITOR_SIZE: egui::Vec2 = egui::vec2(1000.0, 680.0);
+pub const EDITOR_MIN_SIZE: egui::Vec2 = egui::vec2(760.0, 520.0);
+pub const EDITOR_WORK_SHARE: f32 = 0.8;
+pub const TOOLBAR_HEIGHT: f32 = CONTROL + 2.0 * SPACE_3;
+pub const LIST_WIDTH: f32 = 176.0;
+pub const PANEL_WIDTH: f32 = 168.0;
+pub const THUMB: egui::Vec2 = egui::vec2(64.0, 40.0);
+pub const ROW_HEIGHT: f32 = THUMB.y + 2.0 * SPACE_1;
+pub const RADIUS_THUMB: u8 = RADIUS_INNER - SPACE_1 as u8;
+pub const DIALOG_WIDTH: f32 = 280.0;
+/// 대화상자 뒤와 자를 영역 바깥을 덮는다.
+pub const SCRIM: Color32 = Color32::from_black_alpha(100);
+/// 긴 목록의 지금 위치가 포인터 없이도 보이게 하는 스크롤 손잡이의 진하기.
+pub const SCROLL_DORMANT_OPACITY: f32 = 0.5;
 
 pub fn pill(height: f32) -> CornerRadius {
     CornerRadius::same((height / 2.0) as u8)

@@ -10,9 +10,9 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 $folder = (Resolve-Path $Out).Path
 $run = Start-Process -FilePath $Exe -ArgumentList "--visual-check", "`"$folder`"" -PassThru `
     -RedirectStandardError "$folder\stderr.txt"
-if (-not $run.WaitForExit(300000)) {
+if (-not $run.WaitForExit(420000)) {
     $run.Kill()
-    throw "visual-check가 5분 안에 끝나지 않았습니다"
+    throw "visual-check가 7분 안에 끝나지 않았습니다"
 }
 Get-Content "$folder\checks.md" -Encoding UTF8 -ErrorAction SilentlyContinue
 Get-Content "$folder\stderr.txt" -Encoding UTF8

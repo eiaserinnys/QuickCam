@@ -12,30 +12,11 @@ use quickcam_win::frame::{FrameEvent, RecordFrame};
 use quickcam_win::overlay::{self, PickMode, Picked};
 use quickcam_win::{Recorder, Rect, Target, input, screen};
 
-use crate::script::{Checks, record, shot};
+use crate::script::{Checks, drag, record, shot};
 use crate::theme;
 
 fn pause(milliseconds: u64) {
     thread::sleep(Duration::from_millis(milliseconds));
-}
-
-/// 왼쪽 단추를 누른 채 `from`에서 `to`까지 옮긴다. `held`는 놓기 전에 부른다.
-fn drag(from: (i32, i32), to: (i32, i32), held: impl FnOnce()) {
-    input::move_cursor(from.0, from.1);
-    pause(150);
-    input::left_button(true);
-    pause(150);
-    for step in 1..=8 {
-        input::move_cursor(
-            from.0 + (to.0 - from.0) * step / 8,
-            from.1 + (to.1 - from.1) * step / 8,
-        );
-        pause(30);
-    }
-    pause(300);
-    held();
-    input::left_button(false);
-    pause(300);
 }
 
 fn last_change(events: &mpsc::Receiver<FrameEvent>) -> Option<Rect> {

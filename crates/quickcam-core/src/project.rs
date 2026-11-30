@@ -1,5 +1,5 @@
 //! 녹화 결과 폴더: `project.json`, `frames/*.qoi`, `audio.pcm`.
-//! 편집은 `frames` 목록만 고친다(지우기, 순서, `delay_ms`). 프레임 파일과 소리는 그대로 둔다.
+//! 편집은 `frames` 목록과 `crop`만 고친다. 프레임 파일과 소리는 그대로 둔다.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,7 +13,7 @@ pub const FORMAT_VERSION: u32 = 1;
 const PROJECT_FILE: &str = "project.json";
 const AUDIO_FILE: &str = "audio.pcm";
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FrameEntry {
     pub file: String,
     /// 일시정지를 뺀 녹화 시계에서 이 프레임이 찍힌 때.
@@ -48,6 +48,15 @@ impl AudioMeta {
     }
 }
 
+/// 원본 화소 좌표의 사각형.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Crop {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Project {
     pub version: u32,
@@ -56,6 +65,8 @@ pub struct Project {
     pub fps: u32,
     pub frames: Vec<FrameEntry>,
     pub audio: Option<AudioMeta>,
+    #[serde(default)]
+    pub crop: Option<Crop>,
 }
 
 impl Project {
@@ -78,17 +89,39 @@ impl Project {
         Ok(())
     }
 
-    /// RGB 8비트 화소를 왼쪽 위부터 돌려준다.
+    /// 저장하고 보여 줄 크기. `width`와 `height`는 프레임 파일의 크기다.
+    pub fn output_size(&self) -> (u32, u32) {
+        self.crop
+            .map_or((self.width, self.height), |crop| (crop.width, crop.height))
+    }
+
+    /// `output_size` 크기의 RGB 8비트 화소를 왼쪽 위부터 돌려준다.
     pub fn read_frame(&self, dir: &Path, index: usize) -> Result<Vec<u8>> {
         let entry = self.frames.get(index).context("없는 프레임")?;
-        let bytes = fs::read(frame_path(dir, &entry.file))?;
+        self.read_picture(dir, &entry.file)
+    }
+
+    /// 목록에서 지운 프레임의 파일도 읽는다.
+    pub fn read_picture(&self, dir: &Path, file: &str) -> Result<Vec<u8>> {
+        let bytes = fs::read(frame_path(dir, file))?;
         let (header, pixels) = qoi::decode_to_vec(bytes)?;
         if (header.width, header.height) != (self.width, self.height)
             || header.channels != qoi::Channels::Rgb
         {
-            bail!("프레임 {} 크기가 프로젝트와 다릅니다", entry.file);
+            bail!("프레임 {file} 크기가 프로젝트와 다릅니다");
         }
-        Ok(pixels)
+        let Some(crop) = self.crop else {
+            return Ok(pixels);
+        };
+        let row = self.width as usize * 3;
+        let (left, length) = (crop.x as usize * 3, crop.width as usize * 3);
+        Ok(pixels
+            .chunks_exact(row)
+            .skip(crop.y as usize)
+            .take(crop.height as usize)
+            .flat_map(|line| &line[left..left + length])
+            .copied()
+            .collect())
     }
 
     pub fn read_audio(&self, dir: &Path) -> Result<Vec<i16>> {
@@ -189,6 +222,7 @@ impl ProjectWriter {
             fps: self.fps,
             frames,
             audio,
+            crop: None,
         };
         project.save(&self.dir)?;
         Ok(project)
