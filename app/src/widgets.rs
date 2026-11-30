@@ -1,4 +1,4 @@
-//! 알약 단추, 아이콘 단추, 세그먼트, 스위치, 숫자 칸. 초점은 강조색 고리로 보인다.
+//! 알약 단추, 아이콘 단추, 세그먼트, 스위치, 숫자 칸.
 
 use egui::{
     Align2, Color32, CornerRadius, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo,
@@ -22,12 +22,12 @@ pub enum Icon {
     Close,
 }
 
-fn focus_ring(ui: &Ui, response: &Response, rect: Rect, radius: CornerRadius) {
+fn focus_ring(ui: &Ui, response: &Response, rect: Rect, radius: CornerRadius, color: Color32) {
     if response.has_focus() {
         ui.painter().rect_stroke(
             rect.expand(theme::FOCUS_STROKE),
             radius + CornerRadius::same(theme::FOCUS_STROKE as u8),
-            Stroke::new(theme::FOCUS_STROKE, theme::ACCENT),
+            Stroke::new(theme::FOCUS_STROKE, color),
             StrokeKind::Inside,
         );
     }
@@ -115,7 +115,11 @@ pub fn button(
         galley,
         text,
     );
-    focus_ring(ui, &response, rect, radius);
+    let ring = match kind {
+        Kind::Primary => theme::TEXT,
+        Kind::Secondary => theme::ACCENT,
+    };
+    focus_ring(ui, &response, rect, radius, ring);
     response
 }
 
@@ -129,7 +133,7 @@ pub fn icon_button(ui: &mut Ui, label: &str, icon: Icon) -> Response {
     }
     let area = Rect::from_center_size(rect.center(), vec2(theme::ICON, theme::ICON));
     paint_icon(ui, icon, area, theme::MUTED);
-    focus_ring(ui, &response, rect, radius);
+    focus_ring(ui, &response, rect, radius, theme::ACCENT);
     response
 }
 
@@ -186,7 +190,7 @@ pub fn segmented(ui: &mut Ui, options: &[&str], selected: Option<usize>) -> Vec<
         };
         ui.painter()
             .galley(rect.center() - galley.size() / 2.0, galley, color);
-        focus_ring(ui, &response, rect, radius);
+        focus_ring(ui, &response, rect, radius, theme::ACCENT);
         responses.push(response);
     }
     responses
@@ -245,7 +249,7 @@ pub fn toggle(ui: &mut Ui, label: &str, on: bool) -> Response {
         galley,
         color,
     );
-    focus_ring(ui, &response, rect, radius);
+    focus_ring(ui, &response, rect, radius, theme::ACCENT);
     response
 }
 
@@ -269,7 +273,7 @@ pub fn number_field(ui: &mut Ui, label: &str, text: &mut String) -> Response {
     response.widget_info(|| WidgetInfo::text_edit(enabled, text.as_str(), text.as_str(), ""));
     ui.ctx()
         .accesskit_node_builder(response.id, |node| node.set_label(label));
-    focus_ring(ui, &response, rect, radius);
+    focus_ring(ui, &response, rect, radius, theme::ACCENT);
     response
 }
 

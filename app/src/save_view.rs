@@ -87,15 +87,7 @@ pub fn show(ui: &mut Ui, model: &mut SaveModel) -> (f32, Vec<SaveAction>) {
                 ui.set_width(width);
                 ui.spacing_mut().item_spacing.y = theme::SPACE_2;
                 preview(ui, model, width);
-                let mut summary = model.summary.clone();
-                if model.audio_missing && model.format == Format::Mp4 {
-                    summary.push_str(" · PC 소리 없음");
-                }
-                ui.label(
-                    egui::RichText::new(summary)
-                        .size(theme::META)
-                        .color(theme::MUTED),
-                );
+                summary(ui, model);
                 ui.add_space(theme::SPACE_2);
                 let idle = !matches!(model.stage, Stage::Saving(_)) && !model.confirm_discard;
                 ui.add_enabled_ui(idle, |ui| choices(ui, model, &mut actions));
@@ -119,6 +111,17 @@ pub fn show(ui: &mut Ui, model: &mut SaveModel) -> (f32, Vec<SaveAction>) {
         }
     }
     (response.inner.rect.height(), actions)
+}
+
+fn summary(ui: &mut Ui, model: &SaveModel) {
+    let part = |color| egui::TextFormat::simple(theme::font(theme::META), color);
+    let mut line = egui::text::LayoutJob::default();
+    line.append(&model.summary, 0.0, part(theme::MUTED));
+    if model.audio_missing && model.format == Format::Mp4 {
+        line.append(" · ", 0.0, part(theme::MUTED));
+        line.append("PC 소리 없음", 0.0, part(theme::ACCENT));
+    }
+    ui.label(line);
 }
 
 fn preview(ui: &mut Ui, model: &SaveModel, width: f32) {
@@ -246,7 +249,7 @@ fn footer(
     if model.confirm_discard {
         pair(
             ui,
-            ("계속", SaveAction::Keep, Some(SaveFocus::Keep)),
+            ("돌아가기", SaveAction::Keep, Some(SaveFocus::Keep)),
             ("버리기", SaveAction::Discard, None),
             actions,
         );

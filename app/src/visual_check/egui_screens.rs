@@ -330,7 +330,7 @@ fn focus_cases() -> [(&'static str, Scene, &'static str); 6] {
         (
             "버릴지 물을 때",
             focused_save(Stage::Ready, SaveFocus::Keep, true),
-            "계속",
+            "돌아가기",
         ),
     ]
 }
