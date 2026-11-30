@@ -189,7 +189,11 @@ impl QuickCam {
             y: drag.region.y + y - drag.cursor.1,
             ..drag.region
         };
-        let Ok(monitor) = screen::monitor_for(moved) else {
+        // 어느 화면에도 걸치지 않게 멀리 끌면 지금 있는 모니터에 남긴다. 주 모니터로 튀지 않는다.
+        let on_screen = screen::monitors()
+            .iter()
+            .any(|monitor| monitor.rect.overlap(moved) > 0);
+        let Ok(monitor) = screen::monitor_for(if on_screen { moved } else { self.region }) else {
             return;
         };
         let mut region = moved.clamped_into(monitor.rect);
