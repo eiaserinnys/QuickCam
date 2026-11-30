@@ -317,15 +317,11 @@ fn save_status(checks: &Checks, scale: f32) -> Result<()> {
     Ok(())
 }
 
-/// 구간 안의 콜론(좁고 위아래 두 점인 세로줄 묶음)의 가운데(px).
-fn colon(image: &RgbaImage, area: Rect, scale: f32) -> Option<f32> {
-    let white = [255; 4];
-    // 옅은 가장자리 화소가 옆 숫자와 잇지 않게 진한 획만 본다.
-    let ink = |x: u32, y: u32| differs(image.get_pixel(x, y).0, white) > 100;
-    let rows = pixels(area.top(), area.bottom(), scale);
+/// 구간 안에서 진한 획이 있는 세로줄 묶음(px). 옅은 가장자리가 옆 글자와 잇지 않게 한다.
+fn glyph_runs(image: &RgbaImage, area: Rect, scale: f32) -> Vec<(u32, u32)> {
     let mut runs: Vec<(u32, u32)> = Vec::new();
     for x in pixels(area.left(), area.right(), scale) {
-        if !rows.clone().any(|y| ink(x, y)) {
+        if !pixels(area.top(), area.bottom(), scale).any(|y| dark(image, x, y)) {
             continue;
         }
         match runs.last_mut() {
@@ -333,12 +329,21 @@ fn colon(image: &RgbaImage, area: Rect, scale: f32) -> Option<f32> {
             _ => runs.push((x, x + 1)),
         }
     }
-    runs.into_iter()
+    runs
+}
+
+fn dark(image: &RgbaImage, x: u32, y: u32) -> bool {
+    differs(image.get_pixel(x, y).0, [255; 4]) > 100
+}
+
+/// 콜론은 좁고 위아래 두 점인 묶음이다.
+fn colon(image: &RgbaImage, area: Rect, scale: f32) -> Option<f32> {
+    glyph_runs(image, area, scale)
+        .into_iter()
         .filter(|(left, right)| ((right - left) as f32) <= 5.0 * scale)
         .find(|&(left, right)| {
-            let painted: Vec<bool> = rows
-                .clone()
-                .map(|y| (left..right).any(|x| ink(x, y)))
+            let painted: Vec<bool> = pixels(area.top(), area.bottom(), scale)
+                .map(|y| (left..right).any(|x| dark(image, x, y)))
                 .collect();
             let dots = painted
                 .windows(2)
@@ -349,28 +354,38 @@ fn colon(image: &RgbaImage, area: Rect, scale: f32) -> Option<f32> {
         .map(|(left, right)| (left + right) as f32 / 2.0)
 }
 
+/// 시계의 콜론 자리(px), 「일시정지」 왼쪽 끝, 시계 글 끝에서 단추까지(pt).
+fn clock_places(seconds: u64, scale: f32) -> Result<(Option<f32>, f32, Option<f32>)> {
+    let mut screen = bar(recording(seconds), scale);
+    let image = screen.render().map_err(anyhow::Error::msg)?;
+    let pause = node(&screen, "일시정지");
+    // 점(바깥에서 13부터 12) 다음부터 단추 앞까지.
+    let area = Rect::from_min_max(
+        pos2(MARGIN + 27.0, pause.top() + 4.0),
+        pos2(pause.left() - 2.0, pause.bottom() - 4.0),
+    );
+    let gap = glyph_runs(&image, area, scale)
+        .last()
+        .map(|&(_, right)| pause.left() - right as f32 / scale);
+    Ok((colon(&image, area, scale), pause.left(), gap))
+}
+
 fn clock(checks: &Checks, scale: f32) -> Result<()> {
+    let mut passed = true;
     let mut found = Vec::new();
-    for seconds in [11, 44] {
-        let mut screen = bar(recording(seconds), scale);
-        let image = screen.render().map_err(anyhow::Error::msg)?;
-        let pause = node(&screen, "일시정지");
-        // 점(바깥에서 13부터 12) 다음부터 단추 앞까지.
-        let area = Rect::from_min_max(
-            pos2(MARGIN + 27.0, pause.top() + 4.0),
-            pos2(pause.left() - 2.0, pause.bottom() - 4.0),
-        );
-        found.push((colon(&image, area, scale), pause.left()));
+    // 뒤 두 자리만 다른 쌍과, 콜론 앞 숫자까지 다른 쌍.
+    for pair in [[11, 44], [11 * 60 + 11, 44 * 60 + 44]] {
+        let [first, second] = [clock_places(pair[0], scale)?, clock_places(pair[1], scale)?];
+        passed &= first.0.is_some() && (first.0, first.1) == (second.0, second.1);
+        // 글 끝과 단추 사이는 12에 마지막 숫자의 옆 여백을 더한 만큼이다.
+        passed &= second.2.is_some_and(|gap| (11.0..=15.0).contains(&gap));
+        found.push((pair, first, second));
     }
-    let passed = found[0].0.is_some() && found[0] == found[1];
     record(
         checks,
-        &format!("설계 7 시계가 바뀌어도 자리가 같다: {scale}"),
+        &format!("설계 7 시계가 바뀌어도 자리가 같고 단추가 바로 뒤에 있다: {scale}"),
         passed,
-        format!(
-            "(콜론 px, 일시정지 왼쪽) 11초 {:?}, 44초 {:?}",
-            found[0], found[1]
-        ),
+        format!("(초, (콜론 px, 일시정지 왼쪽, 글 끝에서 단추까지)) {found:?}"),
     );
     Ok(())
 }
