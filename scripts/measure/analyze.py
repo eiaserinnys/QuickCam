@@ -156,6 +156,9 @@ def judge_sound(folder, measured):
             failures.append(f"일시정지 중의 {row['frequency']}Hz 소리가 섞였습니다")
         if not row["paused"] and "sound_minus_flash_ms" not in row:
             failures.append(f"{row['frequency']}Hz의 소리나 번쩍임을 찾지 못했습니다")
+    lead = measured.get("lead_before_picture_ms", 0)
+    if lead > MAX_OFFSET_MS:
+        failures.append(f"녹화 시계가 화면보다 {lead}ms 먼저 시작합니다 (기준 {MAX_OFFSET_MS}ms)")
     result["max_offset_ms"] = largest(result["tones"])
     if result["max_offset_ms"] is None or result["max_offset_ms"] > MAX_OFFSET_MS:
         failures.append(f"어긋남 최대 {result['max_offset_ms']}ms (기준 {MAX_OFFSET_MS}ms)")
@@ -255,6 +258,7 @@ def main(folder):
     )
     summary = {
         "sound_max_offset_ms": report["sound"].get("max_offset_ms"),
+        "lead_before_picture_ms": (report["sound"].get("measured") or {}).get("lead_before_picture_ms"),
         "volume_db": report["sound"].get("volume_db"),
         "memory": {
             seconds: run_.get("save_peak") for seconds, run_ in report["memory"]["measured"].items()

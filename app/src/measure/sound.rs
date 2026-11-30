@@ -1,5 +1,6 @@
 //! 번쩍임과 시험음을 같은 때에 내는 창을 PC 소리를 켜고 녹화해 mp4로 저장한다.
-//! 첫 소리를 기준으로 3.5초에 일시정지, 5.5초에 계속, 11.5초에 정지한다(녹화 길이 약 10초).
+//! 첫 소리 2초 전에 녹화를 시작하고, 첫 소리를 기준으로 3.5초에 일시정지, 5.5초에 계속,
+//! 11.5초에 정지한다(녹화 길이 약 10초에 시작하는 데 걸린 시간을 더한 만큼).
 
 use std::fs;
 use std::path::Path;
@@ -47,7 +48,7 @@ pub fn run(folder: &Path, report: &mut Report) -> Result<()> {
     };
     report.insert("region".into(), rect_json(region));
     input::move_cursor(monitor.rect.x + 40, monitor.rect.y + 40);
-    let first_us = now_us() + 3_000_000;
+    let first_us = now_us() + 3_500_000;
     let log = folder.join("sound-flashes.json");
     let child = Testbed::spawn(
         "flash",
@@ -56,10 +57,22 @@ pub fn run(folder: &Path, report: &mut Report) -> Result<()> {
     )?;
 
     let work = folder.join("sound-project");
-    wait_until(first_us - 500_000);
-    let start_us = now_us();
+    wait_until(first_us - 2_000_000);
+    let call_us = now_us();
     let recorder = Recorder::start(Target::Region(region), FPS, true, &work)?;
-    report.insert("start_call_ms".into(), json!((now_us() - start_us) / 1000));
+    let returned_us = now_us();
+    // 녹화 시계의 시작. 화면은 시작 호출이 돌아올 무렵에야 들어오므로, 돌아온 때 시계가
+    // 이미 간 만큼이 영상 첫머리에서 소리보다 늦게 찍힌 그림이 멈춰 있는 시간이다.
+    let lead = recorder.elapsed();
+    let start_us = returned_us - lead.as_micros() as u64;
+    report.insert(
+        "start_call_ms".into(),
+        json!((returned_us - call_us) / 1000),
+    );
+    report.insert(
+        "lead_before_picture_ms".into(),
+        json!(lead.as_millis() as u64),
+    );
     wait_until(first_us + 3_500_000);
     let pause_us = now_us();
     recorder.pause();
