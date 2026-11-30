@@ -10,7 +10,7 @@ pwsh scripts/visual-check/run.ps1 -Out out\shots
 
 | 남기는 것 | 방법 |
 |---|---|
-| 조작 막대, 저장 창의 상태별 PNG(100%, `@150`) | `egui_kittest`로 그림 |
+| 조작 막대, 저장 창의 상태별 PNG(100%, `@150`)와 초점 고리(`focus-*.png`) | `egui_kittest`로 그림 |
 | `frame*.png`, `overlay-*.png` | 녹화 틀과 고르기 덮개를 실제로 띄우고 마우스와 키 입력을 넣어 화면을 찍음 |
 | `app-*.png`, `app-saved.mp4` | 실제 앱을 녹화, 일시정지, 정지, mp4 저장까지 몰고 가며 찍음 |
 | `checks.md` | 초점, Tab, Esc, 넘침과 겹침, 끌기, 실패 상태를 잰 결과. 하나라도 실패하면 종료 코드 1 |

@@ -50,7 +50,11 @@ pub fn run(folder: &Path) -> Result<()> {
         "egui 화면",
         egui_screens::scenes_to_png(folder, &checks),
     );
-    egui_screens::operations(&checks);
+    step(
+        &checks,
+        "egui 조작",
+        egui_screens::operations(folder, &checks),
+    );
     step(
         &checks,
         "녹화 틀",

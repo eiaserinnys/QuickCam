@@ -23,13 +23,14 @@ pub fn mp4_dimensions(width: u32, height: u32) -> (u32, u32) {
 }
 
 pub fn mp4_video_bitrate(width: u32, height: u32, fps: u32, quality: Quality) -> u32 {
-    let bits_per_pixel = match quality {
-        Quality::High => 0.15,
-        Quality::Medium => 0.08,
-        Quality::Low => 0.04,
+    // 작은 영역은 하한에 걸린다. 하한도 화질마다 달라야 화질을 바꾼 효과가 남는다.
+    let (bits_per_pixel, floor) = match quality {
+        Quality::High => (0.15, 800_000.0),
+        Quality::Medium => (0.08, 500_000.0),
+        Quality::Low => (0.04, 300_000.0),
     };
     let rate = f64::from(width) * f64::from(height) * f64::from(fps) * bits_per_pixel;
-    rate.clamp(400_000.0, 60_000_000.0) as u32
+    rate.clamp(floor, 60_000_000.0) as u32
 }
 
 pub fn mp4_bytes(project: &Project, quality: Quality) -> u64 {

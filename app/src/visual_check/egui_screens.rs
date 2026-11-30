@@ -266,7 +266,7 @@ fn tab_order(harness: &mut Harness<'_, State>, count: usize) -> Vec<String> {
         .collect()
 }
 
-pub fn operations(checks: &Checks) {
+pub fn operations(folder: &Path, checks: &Checks) -> Result<()> {
     let focus_cases: [(&str, Scene, &str); 6] = [
         (
             "막대를 다시 보였을 때",
@@ -307,8 +307,13 @@ pub fn operations(checks: &Checks) {
             "계속",
         ),
     ];
-    for (when, scene, expected) in focus_cases {
-        let harness = harness(scene, 1.0);
+    for (index, (when, scene, expected)) in focus_cases.into_iter().enumerate() {
+        let mut harness = harness(scene, 1.0);
+        picture(
+            &mut harness,
+            1.0,
+            &folder.join(format!("focus-{index}.png")),
+        )?;
         let focused = focused_label(&harness);
         record(
             checks,
@@ -411,6 +416,7 @@ pub fn operations(checks: &Checks) {
             format!("{actions:?}"),
         );
     }
+    Ok(())
 }
 
 fn focused_save(stage: Stage, focus: SaveFocus, confirm: bool) -> Scene {
