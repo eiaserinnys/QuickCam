@@ -39,7 +39,7 @@ def make(path, delay_ms, leak):
             "ffmpeg", "-nostdin", "-v", "error", "-y",
             "-f", "rawvideo", "-pix_fmt", "gray", "-s", "64x64", "-r", "30",
             "-i", str(path / "video.raw"), "-i", str(path / "tone.wav"),
-            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", str(path / "sound.mp4"),
+            "-pix_fmt", "yuv420p", "-c:a", "aac", str(path / "sound.mp4"),
         ],
         check=True,
         stdin=subprocess.DEVNULL,
