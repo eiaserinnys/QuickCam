@@ -10,8 +10,8 @@ const fn rgb([r, g, b]: [u8; 3]) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
-const PRETENDARD: &[u8] = include_bytes!("../assets/fonts/Pretendard-Regular.otf");
-const PRETENDARD_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/Pretendard-SemiBold.otf");
+static PRETENDARD: &[u8] = include_bytes!("../assets/fonts/Pretendard-Regular.otf");
+static PRETENDARD_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/Pretendard-SemiBold.otf");
 
 const REGULAR: &str = "pretendard";
 const SEMIBOLD: &str = "pretendard-semibold";
