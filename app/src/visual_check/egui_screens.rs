@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use egui::{Key, Vec2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -208,6 +208,14 @@ fn layout_problems(harness: &Harness<'_, State>) -> Vec<String> {
     problems
 }
 
+fn file_name(name: &str, scale: f32) -> String {
+    if scale == 1.0 {
+        format!("{name}.png")
+    } else {
+        format!("{name}@150.png")
+    }
+}
+
 fn picture(harness: &mut Harness<'_, State>, scale: f32, path: &Path) -> Result<()> {
     let image = harness.render().map_err(anyhow::Error::msg)?;
     // 저장 창은 둘레 여백을 잘라 실제 창 안쪽만 남기고, 막대는 바탕을 조금 남긴다.
@@ -227,11 +235,7 @@ pub fn scenes_to_png(folder: &Path, checks: &Checks) -> Result<()> {
     for scale in [1.0, 1.5] {
         for (name, scene) in scenes() {
             let mut harness = harness(scene, scale);
-            let file = if scale == 1.0 {
-                format!("{name}.png")
-            } else {
-                format!("{name}@150.png")
-            };
+            let file = file_name(name, scale);
             picture(&mut harness, scale, &folder.join(&file))?;
             let problems = layout_problems(&harness);
             record(
@@ -266,8 +270,30 @@ fn tab_order(harness: &mut Harness<'_, State>, count: usize) -> Vec<String> {
         .collect()
 }
 
-pub fn operations(folder: &Path, checks: &Checks) -> Result<()> {
-    let focus_cases: [(&str, Scene, &str); 6] = [
+fn ring_against_fill(harness: &mut Harness<'_, State>, scale: f32) -> Result<(bool, String)> {
+    let button = harness
+        .root()
+        .query_all_by(|node| node.is_focused())
+        .map(|node| node.rect())
+        .next()
+        .context("초점 받은 단추가 없습니다")?;
+    let image = harness.render().map_err(anyhow::Error::msg)?;
+    let pixel = |value: f32| (value * scale) as u32;
+    let outside = [
+        (pixel(button.left()) - 1, pixel(button.center().y)),
+        (pixel(button.center().x), pixel(button.top()) - 1),
+    ]
+    .map(|(x, y)| image.get_pixel(x, y).0);
+    let fill = theme::ACCENT.to_array();
+    let visible = outside
+        .iter()
+        .all(|color| (0..3).any(|c| color[c].abs_diff(fill[c]) > 64));
+    let note = format!("왼쪽과 위 바깥 화소 {outside:?}, 단추 바탕 {fill:?}");
+    Ok((visible, note))
+}
+
+fn focus_cases() -> [(&'static str, Scene, &'static str); 6] {
+    [
         (
             "막대를 다시 보였을 때",
             {
@@ -306,21 +332,40 @@ pub fn operations(folder: &Path, checks: &Checks) -> Result<()> {
             focused_save(Stage::Ready, SaveFocus::Keep, true),
             "계속",
         ),
-    ];
-    for (index, (when, scene, expected)) in focus_cases.into_iter().enumerate() {
-        let mut harness = harness(scene, 1.0);
+    ]
+}
+
+pub fn operations(folder: &Path, checks: &Checks) -> Result<()> {
+    for scale in [1.0, 1.5] {
+        for (index, (when, scene, expected)) in focus_cases().into_iter().enumerate() {
+            let mut harness = harness(scene, scale);
+            let file = file_name(&format!("focus-{index}"), scale);
+            picture(&mut harness, scale, &folder.join(&file))?;
+            if scale == 1.0 {
+                let focused = focused_label(&harness);
+                record(
+                    checks,
+                    &format!("14 초점: {when}"),
+                    focused == expected,
+                    format!("초점 `{focused}`"),
+                );
+            }
+            if index == 0 || index == 2 {
+                let (visible, note) = ring_against_fill(&mut harness, scale)?;
+                record(checks, &format!("14 초점 고리: {file}"), visible, note);
+            }
+        }
+        let recording = BarMode::Recording {
+            elapsed: Duration::from_secs(12),
+            paused: false,
+        };
+        let mut stop = harness(Scene::Bar(bar_model(recording), Vec::new()), scale);
+        tab_order(&mut stop, 2);
         picture(
-            &mut harness,
-            1.0,
-            &folder.join(format!("focus-{index}.png")),
+            &mut stop,
+            scale,
+            &folder.join(file_name("focus-stop", scale)),
         )?;
-        let focused = focused_label(&harness);
-        record(
-            checks,
-            &format!("14 초점: {when}"),
-            focused == expected,
-            format!("초점 `{focused}`"),
-        );
     }
 
     let mut bar = harness(Scene::Bar(bar_model(BarMode::Ready), Vec::new()), 1.0);
