@@ -1,0 +1,30 @@
+name: probe
+on:
+  push:
+    branches: [card2028-verify]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: LABSN/sound-ci-helpers@9df0c7029878c4491796f328e463bb45a6e9979e
+      - name: sound
+        shell: pwsh
+        run: |
+          Get-Service audiosrv, AudioEndpointBuilder | Format-Table
+          Get-PnpDevice -Class AudioEndpoint, MEDIA -ErrorAction SilentlyContinue | Format-Table -AutoSize Status, Class, FriendlyName
+          [System.Environment]::OSVersion.VersionString
+      - name: displays
+        shell: pwsh
+        run: ./scripts/measure/displays.ps1 -PrimaryScale 100 -SecondScale 150 -SecondSide right
+      - name: displays swapped
+        if: success() || failure()
+        shell: pwsh
+        run: ./scripts/measure/displays.ps1 -PrimaryScale 150 -SecondScale 100 -SecondSide left
+      - name: devices
+        if: success() || failure()
+        shell: pwsh
+        run: Get-PnpDevice -Class Display, Monitor | Format-Table -AutoSize Status, Class, FriendlyName, InstanceId
