@@ -3,6 +3,7 @@
 
 mod desktop;
 mod editor_operations;
+mod editor_pixels;
 mod editor_scenes;
 mod egui_screens;
 mod probe;

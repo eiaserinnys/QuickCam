@@ -12,6 +12,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use quickcam_core::project::{Project, ProjectWriter};
 
+use super::editor_pixels;
 use super::probe::{file_name, layout_problems};
 use crate::editor::{EditRequest, EditSession};
 use crate::script::{Checks, record};
@@ -269,6 +270,24 @@ pub fn scenes_to_png(folder: &Path, checks: &Checks) -> Result<()> {
                 found.is_empty(),
                 found.join("; "),
             );
+            // 대화상자의 회색 덮개 아래는 색이 달라 화소를 재지 않는다.
+            if name != "editor-confirm" {
+                let long = sample.frames == LONG.frames;
+                editor_pixels::check(&mut harness, &file, scale, long, checks);
+            }
+            if name == "editor-min-crop" {
+                let hint = harness
+                    .query_by_label("끌어서 자를 영역을 고르세요")
+                    .map(|label| label.rect());
+                record(
+                    checks,
+                    &format!("자르기 안내가 한 줄로 들어간다: {file}"),
+                    hint.is_some_and(|rect| {
+                        rect.height() < 2.0 * theme::META && rect.right() <= size.x
+                    }),
+                    format!("{hint:?}"),
+                );
+            }
             close(harness);
         }
 

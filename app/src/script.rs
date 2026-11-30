@@ -8,6 +8,7 @@ use anyhow::{Result, ensure};
 use quickcam_core::estimate::mp4_dimensions;
 use quickcam_core::inspect;
 use quickcam_core::plan::SavePlan;
+use quickcam_core::project::Project;
 use quickcam_win::{Rect, input, screen};
 
 use crate::bar::BarAction;
@@ -77,6 +78,8 @@ pub struct Script {
     frames: usize,
     /// 저장할 영상의 계획 길이(ms), FPS, mp4 크기.
     planned: (u64, u32, (u32, u32)),
+    /// 저장 창 요약에 있어야 할 크기와 길이.
+    summary: String,
     /// 창 모서리를 끄는 스레드. 크기 바꾸기는 앱 스레드가 입력을 받아야 하므로 따로 끈다.
     dragging: Option<std::thread::JoinHandle<()>>,
 }
@@ -112,6 +115,18 @@ pub fn drag(from: (i32, i32), to: (i32, i32), held: impl FnOnce()) {
     pause(300);
 }
 
+/// 편집기 도구줄의 크기와 길이(0.1초).
+fn summary_of(project: &Project) -> String {
+    let (width, height) = project.output_size();
+    let tenths = SavePlan::new(project).total_us / 100_000;
+    format!(
+        "{width}×{height} · {:02}:{:02}.{}",
+        tenths / 600,
+        tenths / 10 % 60,
+        tenths % 10
+    )
+}
+
 /// 창 안쪽이 편집기의 가장 작은 크기 이상인지.
 fn editor_fits(app: &QuickCam) -> (bool, Option<egui::Vec2>) {
     let inner = app
@@ -132,6 +147,7 @@ impl Script {
             since: Instant::now(),
             frames: 0,
             planned: (0, 1, (0, 0)),
+            summary: String::new(),
             dragging: None,
         }
     }
@@ -252,6 +268,9 @@ impl Script {
                     (project.frames.len(), planned)
                 });
                 self.planned = planned;
+                self.summary = app
+                    .editor()
+                    .map_or_else(String::new, |editor| summary_of(editor.project()));
                 record(
                     &self.checks,
                     "실제 앱: Delete 키로 1장 지우기",
@@ -264,6 +283,15 @@ impl Script {
             }
             7 if self.waited(1500) => {
                 self.picture(app, "app-edit-save.png", false);
+                let summary = app
+                    .session()
+                    .map_or_else(String::new, |session| session.model.summary.clone());
+                record(
+                    &self.checks,
+                    "실제 앱: 저장 창 요약은 편집기와 같은 순서와 시간 꼴",
+                    summary == self.summary,
+                    format!("`{summary}` (기대 `{}`)", self.summary),
+                );
                 let path = self.folder.join("app-saved.mp4");
                 match app.session() {
                     Some(session) => session.save(path),

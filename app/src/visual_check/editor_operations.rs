@@ -220,6 +220,8 @@ pub fn operations(folder: &Path, checks: &Checks) -> Result<()> {
         drawn == Some(wanted) && focus == "적용",
         format!("{drawn:?}, 초점 `{focus}`"),
     );
+    let shown = harness.query_by_label("200×120").is_some();
+    check("자르기 중 크기 표기는 가로×세로", shown, String::new());
     press(&mut harness, Key::Enter);
     harness.run_steps(2);
     let cropped = (
@@ -371,8 +373,50 @@ pub fn operations(folder: &Path, checks: &Checks) -> Result<()> {
     }
     close(harness);
 
+    range_keys(&work, checks)?;
     resize(&work, checks)?;
     let _ = fs::remove_dir_all(&work);
+    Ok(())
+}
+
+/// Shift+↑↓, Shift+Home, Shift+End는 범위의 시작에서 넓히고 줄인다.
+fn range_keys(work: &Path, checks: &Checks) -> Result<()> {
+    let mut harness = open(work, PLAIN, theme::EDITOR_SIZE, 1.0)?;
+    click(&mut harness, "프레임 4");
+    let mut seen = Vec::new();
+    for key in [
+        Key::ArrowDown,
+        Key::ArrowDown,
+        Key::ArrowUp,
+        Key::ArrowUp,
+        Key::ArrowUp,
+        Key::Home,
+        Key::End,
+    ] {
+        press_with(&mut harness, Modifiers::SHIFT, key);
+        let range = selected(&harness);
+        let ends = (range.first().copied(), range.last().copied(), range.len());
+        seen.push((ends, session(&harness).cursor()));
+    }
+    let span = |first: usize, last: usize, cursor: usize| {
+        ((Some(first), Some(last), last - first + 1), cursor)
+    };
+    let wanted = [
+        span(3, 4, 4),
+        span(3, 5, 5),
+        span(3, 4, 4),
+        span(3, 3, 3),
+        span(2, 3, 2),
+        span(0, 3, 0),
+        span(3, 11, 11),
+    ];
+    record(
+        checks,
+        "키: Shift+↑↓, Shift+Home, Shift+End로 범위 고르기",
+        seen == wanted && focused_label(&harness) == "저장",
+        format!("{seen:?}"),
+    );
+    close(harness);
     Ok(())
 }
 
