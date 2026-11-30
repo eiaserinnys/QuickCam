@@ -134,6 +134,15 @@ pub fn monitor_for(rect: Rect) -> Result<Monitor> {
         .map_or_else(primary_monitor, Ok)
 }
 
+/// 끌어 옮긴 곳이 놓일 모니터. 어느 화면에도 걸치지 않게 멀리 끌면 지금 있는 모니터다.
+/// 주 모니터로 튀지 않는다.
+pub fn monitor_for_drag(dragged: Rect, current: Rect) -> Result<Monitor> {
+    let on_screen = monitors()
+        .iter()
+        .any(|monitor| monitor.rect.overlap(dragged) > 0);
+    monitor_for(if on_screen { dragged } else { current })
+}
+
 pub fn virtual_screen() -> Rect {
     unsafe {
         Rect {
