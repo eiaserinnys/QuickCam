@@ -18,6 +18,7 @@ MAX_SAVE_MB = 2048
 # 60초 저장이 20초 저장보다 이만큼 넘게 쓰면 녹화 길이에 비례해 는 것으로 본다.
 MAX_GROWTH_MB = 300
 MAX_PIXELS = 2
+MAX_LENGTH_ERROR_MS = 200
 
 
 def run(*arguments):
@@ -192,6 +193,32 @@ def judge_memory(runs):
     return result
 
 
+def judge_encode(folder, size, measured):
+    result = {"size": size, "measured": measured, "failures": []}
+    failures = result["failures"]
+    if "error" in measured or "mp4" not in measured:
+        failures.append(measured.get("error", "잰 값이 없습니다"))
+        return result
+    video = folder / f"encode-{size}.mp4"
+    result["streams"] = streams(video)
+    found = {stream["codec_type"]: stream for stream in result["streams"]}
+    expected = [int(side) for side in size.split("x")]
+    actual = [found.get("video", {}).get(key) for key in ("width", "height")]
+    if actual != expected:
+        failures.append(f"영상 크기가 {actual}입니다. {expected}이어야 합니다")
+    if "audio" not in found:
+        failures.append("mp4에 소리 트랙이 없습니다")
+    result["flash_onsets_ms"] = [round(value, 1) for value in flash_onsets(video)]
+    if len(result["flash_onsets_ms"]) != measured["flashes"]:
+        failures.append(
+            f"번쩍임이 {len(result['flash_onsets_ms'])}번입니다. {measured['flashes']}번이어야 합니다"
+        )
+    length = measured["mp4"]["duration_ms"]
+    if abs(length - measured["project_ms"]) > MAX_LENGTH_ERROR_MS:
+        failures.append(f"파일 길이 {length}ms (프로젝트 {measured['project_ms']}ms)")
+    return result
+
+
 def judge_display(name, measured):
     failures = []
     if "error" in measured:
@@ -242,6 +269,13 @@ def main(folder):
             for seconds in ("20", "60")
         }
     )
+    sizes = (folder / "encode-cases.txt").read_text(encoding="utf-8-sig").split()
+    report["encode"] = [
+        judge_encode(
+            folder, size, load(path) if (path := folder / f"encode-{size}.json").exists() else {}
+        )
+        for size in sizes
+    ]
     names = (folder / "display-cases.txt").read_text(encoding="utf-8-sig").split()
     report["display"] = [
         judge_display(name, load(path) if (path := folder / f"{name}.json").exists() else {})
@@ -250,6 +284,7 @@ def main(folder):
     failures = (
         [f"sound: {text}" for text in report["sound"]["failures"]]
         + [f"memory: {text}" for text in report["memory"]["failures"]]
+        + [f"encode {case['size']}: {text}" for case in report["encode"] for text in case["failures"]]
         + [f"{case['name']}: {text}" for case in report["display"] for text in case["failures"]]
     )
     report["failures"] = failures
@@ -262,6 +297,12 @@ def main(folder):
         "volume_db": report["sound"].get("volume_db"),
         "memory": {
             seconds: run_.get("save_peak") for seconds, run_ in report["memory"]["measured"].items()
+        },
+        "encode": {
+            case["size"]: {
+                key: case["measured"].get(key) for key in ("saved", "save_ms", "mp4", "error")
+            }
+            for case in report["encode"]
         },
         "display": {case["name"]: case["errors_px"] for case in report["display"]},
     }

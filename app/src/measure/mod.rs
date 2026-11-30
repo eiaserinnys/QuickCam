@@ -1,8 +1,9 @@
-//! `--measure`와 `--testbed`: CI 러너에서 소리와 영상의 어긋남, mp4 저장의 메모리,
-//! 배율과 여러 모니터의 좌표를 잰다. 녹화, 고르기 덮개, 저장은 앱이 쓰는 것을 그대로 쓴다.
+//! `--measure`와 `--testbed`: CI 러너에서 소리와 영상의 어긋남, mp4 저장의 메모리와
+//! 큰 크기, 배율과 여러 모니터의 좌표를 잰다. 녹화, 고르기 덮개, 저장은 앱이 쓰는 것을 그대로 쓴다.
 //! 판정은 `scripts/measure/analyze.py`가 한다.
 
 mod display;
+mod encode;
 mod memory;
 mod sound;
 
@@ -42,6 +43,13 @@ pub fn run(folder: &Path, arguments: Vec<OsString>) -> Result<()> {
             let seconds: u64 = argument(&arguments, 1)?.parse()?;
             finish(folder, &format!("memory-{seconds}"), |report| {
                 memory::run(folder, seconds, report)
+            })
+        }
+        "encode" => {
+            let width: u32 = argument(&arguments, 1)?.parse()?;
+            let height: u32 = argument(&arguments, 2)?.parse()?;
+            finish(folder, &format!("encode-{width}x{height}"), |report| {
+                encode::run(folder, width, height, report)
             })
         }
         "display" => {

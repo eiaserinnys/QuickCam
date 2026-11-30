@@ -63,10 +63,7 @@ fn encode(
         fps: project.fps.max(1),
         bitrate: mp4_video_bitrate(width, height, project.fps, quality),
     };
-    // 그래픽 카드의 인코더가 받지 않으면 윈도우의 CPU 인코더로 쓴다.
-    let writer = Writer::open(out, video, format, true)
-        .or_else(|_| Writer::open(out, video, format, false))
-        .context("mp4 인코더를 열지 못했습니다")?;
+    let writer = Writer::open(out, video, format).context("mp4 인코더를 열지 못했습니다")?;
 
     // 프레임의 시각을 그대로 쓴다. 긴 프레임은 녹화 FPS 간격으로 나눠 보내야 소리와 번갈아
     // 쓸 수 있고, 마지막 조각이 간격의 절반보다 짧으면 앞 조각에 붙인다.
@@ -155,15 +152,13 @@ fn video_type(subtype: &GUID, video: Video, values: &[(GUID, u32)]) -> Result<IM
 }
 
 impl Writer {
-    fn open(out: &Path, video: Video, audio: Option<AudioFormat>, hardware: bool) -> Result<Self> {
+    fn open(out: &Path, video: Video, audio: Option<AudioFormat>) -> Result<Self> {
         unsafe {
             let mut attributes: Option<IMFAttributes> = None;
             MFCreateAttributes(&mut attributes, 2)?;
             let attributes = attributes.context("속성을 만들지 못했습니다")?;
-            attributes.SetUINT32(
-                &MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS,
-                u32::from(hardware),
-            )?;
+            // 그래픽 카드 인코더에서는 B 프레임 끄기와 프레임 시각을 재지 못해 CPU 인코더만 쓴다.
+            attributes.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 0)?;
             attributes.SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_MPEG4)?;
             let sink = MFCreateSinkWriterFromURL(&HSTRING::from(out), None, &attributes)?;
 

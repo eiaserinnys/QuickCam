@@ -52,6 +52,11 @@ Set-Screens "A" 100 150 "right"
 Measure-QuickCam "sound" @("sound") 90
 Measure-QuickCam "memory-20" @("memory", "20") 300
 Measure-QuickCam "memory-60" @("memory", "60") 600
+$encodeCases = @("3840x2160", "5120x1440", "7680x2160")
+foreach ($size in $encodeCases) {
+    Measure-QuickCam "encode-$size" (@("encode") + $size.Split("x")) 300
+}
+$encodeCases | Set-Content "$folder\encode-cases.txt" -Encoding utf8
 Measure-Display "A" "primary" "region"
 Measure-Display "A" "second" "region"
 Measure-Display "A" "second" "window"
