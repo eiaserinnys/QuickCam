@@ -165,15 +165,14 @@ impl QuickCam {
         }
     }
 
-    pub(super) fn start_bar_drag(&mut self, travel: egui::Vec2) {
-        if !self.bar.movable {
+    pub(super) fn start_bar_drag(&mut self, pressed: egui::Pos2) {
+        let Some((x, y)) = self.hwnd.and_then(screen::client_origin) else {
             return;
-        }
-        // 끌기 전에는 창이 움직이지 않았으므로 지금 커서에서 움직인 만큼을 빼면 누른 자리다.
-        let travel = (travel * self.context.pixels_per_point()).round();
-        let (x, y) = screen::cursor_position();
+        };
+        // 끌기 전에는 창이 움직이지 않았다. 지금 커서는 이 입력보다 앞서 있을 수 있어 쓰지 않는다.
+        let pressed = (pressed.to_vec2() * self.context.pixels_per_point()).round();
         self.bar_drag = Some(BarDrag {
-            cursor: (x - travel.x as i32, y - travel.y as i32),
+            cursor: (x + pressed.x as i32, y + pressed.y as i32),
             region: self.region,
             side: self.side,
         });

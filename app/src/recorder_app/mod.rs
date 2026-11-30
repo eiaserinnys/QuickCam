@@ -356,7 +356,7 @@ impl QuickCam {
                 self.bar.focus = Some(BarFocus::Record);
             }
             BarAction::Close => self.send(ViewportCommand::Close),
-            BarAction::MoveStart { travel } => self.start_bar_drag(travel),
+            BarAction::MoveStart { pressed } => self.start_bar_drag(pressed),
             BarAction::Move => self.drag_bar(),
             BarAction::MoveEnd => self.end_bar_drag(),
         }

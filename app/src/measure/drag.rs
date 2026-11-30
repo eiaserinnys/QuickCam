@@ -48,14 +48,14 @@ const fn case(name: &'static str, setup: Setup, grip: Grip, by: (i32, i32)) -> C
     }
 }
 
-/// 녹화를 시작하는 누르기와 녹화 중의 끌기는 마지막에 둔다.
+/// 막대는 끌어 옮긴 쪽을 지키므로 아래에 두는 조작 뒤에는 창 녹화가 온다. 녹화는 마지막이다.
 const CASES: [Case; 9] = [
     case("padding", Setup::Middle, Grip::Padding, (120, 80)),
     case("fps", Setup::Keep, Grip::Fps, (-80, 40)),
     case("record-drag", Setup::Keep, Grip::Record, (60, 40)),
     case("width-field", Setup::Middle, Grip::WidthField, (40, 0)),
-    case("below", Setup::Top, Grip::Padding, (0, 200)),
     case("to-top", Setup::Middle, Grip::Padding, (0, -1000)),
+    case("below", Setup::Top, Grip::Padding, (0, 200)),
     case("window", Setup::Window, Grip::Padding, (100, 60)),
     Case {
         name: "record-click",
@@ -108,7 +108,8 @@ impl DragScript {
         match setup {
             Setup::Keep => return,
             Setup::Middle => app.use_target(region(400)),
-            Setup::Top => app.use_target(region(4)),
+            // 틀 두께보다 아래라야 틀의 네 변이 모두 바깥에 있다.
+            Setup::Top => app.use_target(region(30)),
             Setup::Window => app.use_target(Target::Window(self.window)),
         }
         self.since = Instant::now();

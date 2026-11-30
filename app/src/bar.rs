@@ -49,9 +49,9 @@ pub enum BarAction {
     Stop,
     DismissError,
     Close,
-    /// 막대를 끌기 시작했다. `travel`은 누른 자리에서 지금 포인터까지(창 기준 pt).
+    /// 막대를 끌기 시작했다. `pressed`는 누른 자리(창 기준 pt).
     MoveStart {
-        travel: egui::Vec2,
+        pressed: egui::Pos2,
     },
     Move,
     MoveEnd,
@@ -118,17 +118,10 @@ pub fn show(ui: &mut Ui, model: &mut BarModel) -> (egui::Vec2, Vec<BarAction>) {
 }
 
 fn drag(ui: &Ui, background: &Response, controls: &[Response], actions: &mut Vec<BarAction>) {
-    if background.drag_started() {
-        let travel = ui.input(|input| {
-            let pointer = &input.pointer;
-            pointer
-                .interact_pos()
-                .zip(pointer.press_origin())
-                .map(|(now, pressed)| now - pressed)
-        });
-        actions.push(BarAction::MoveStart {
-            travel: travel.unwrap_or_default(),
-        });
+    if background.drag_started()
+        && let Some(pressed) = ui.input(|input| input.pointer.press_origin())
+    {
+        actions.push(BarAction::MoveStart { pressed });
     }
     // 놓는 그림에서도 옮겨야 마지막 움직임이 빠지지 않는다.
     if background.dragged() || background.drag_stopped() {

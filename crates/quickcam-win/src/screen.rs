@@ -9,9 +9,10 @@ use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, CreateCompatibleDC, CreateDIBSection,
-    CreateRoundRectRgn, DIB_RGB_COLORS, DeleteDC, DeleteObject, EnumDisplayMonitors, GetDC,
-    GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, ReleaseDC, SRCCOPY, SelectObject, SetWindowRgn,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, ClientToScreen, CreateCompatibleDC,
+    CreateDIBSection, CreateRoundRectRgn, DIB_RGB_COLORS, DeleteDC, DeleteObject,
+    EnumDisplayMonitors, GetDC, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, ReleaseDC, SRCCOPY,
+    SelectObject, SetWindowRgn,
 };
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Threading::GetCurrentProcessId;
@@ -356,6 +357,14 @@ pub fn set_capture_excluded(hwnd: isize, excluded: bool) -> bool {
         WDA_NONE
     };
     unsafe { SetWindowDisplayAffinity(handle(hwnd), affinity) }.is_ok()
+}
+
+/// 창 안쪽 왼쪽 위의 화면 좌표.
+pub fn client_origin(hwnd: isize) -> Option<(i32, i32)> {
+    let mut point = POINT::default();
+    unsafe { ClientToScreen(handle(hwnd), &mut point) }
+        .as_bool()
+        .then_some((point.x, point.y))
 }
 
 /// 마우스 커서의 화면 좌표.

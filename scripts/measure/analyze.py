@@ -249,7 +249,7 @@ def judge_display(name, measured):
 
 # 대기 중 막대 끌기. 따로 적지 않은 조작은 녹화할 곳과 틀이 커서만큼, 막대는 1px 안에서 같이 움직인다.
 DRAG_CASES = (
-    "padding", "fps", "record-drag", "width-field", "below", "to-top",
+    "padding", "fps", "record-drag", "width-field", "to-top", "below",
     "window", "record-click", "recording-drag",
 )
 STILL_CASES = {"width-field", "window", "record-click", "recording-drag"}
