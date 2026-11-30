@@ -1,0 +1,31 @@
+name: probe
+on:
+  push:
+    branches: [card2028-verify]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: choco install ffmpeg -y --no-progress
+        shell: pwsh
+      - shell: pwsh
+        run: |
+          (Get-Command ffmpeg).Source
+          Get-ChildItem C:\ProgramData\chocolatey\lib\ffmpeg -Recurse -Filter ffmpeg.exe | ForEach-Object FullName
+          ffmpeg -version | Select-Object -First 1
+      - shell: pwsh
+        timeout-minutes: 3
+        run: |
+          function Try-Ffmpeg($label, $list) {
+            $p = Start-Process ffmpeg -ArgumentList $list -PassThru -NoNewWindow -RedirectStandardError "$label.txt"
+            $null = $p.Handle
+            if (-not $p.WaitForExit(40000)) { taskkill /T /F /PID $p.Id | Out-Null; "$label TIMEOUT" } else { "$label exit $($p.ExitCode)" }
+            Get-Content "$label.txt" | Select-Object -Last 8
+          }
+          Try-Ffmpeg video "-nostdin -hide_banner -y -f lavfi -i color=black:size=64x64:rate=30:duration=4 -vf geq=lum='if(between(T,1,1.1),255,0)':cb=128:cr=128 -t 4 v.mp4"
+          Try-Ffmpeg audio "-nostdin -hide_banner -y -f lavfi -i aevalsrc='0.5*sin(2*PI*500*t)*between(t,1.0,1.1)':sample_rate=48000:duration=4 -c:a aac -t 4 a.m4a"
+          Try-Ffmpeg both "-nostdin -hide_banner -y -f lavfi -i color=black:size=64x64:rate=30:duration=4 -f lavfi -i aevalsrc='0.5*sin(2*PI*500*t)*between(t,1.0,1.1)':sample_rate=48000:duration=4 -vf geq=lum='if(between(T,1,1.1),255,0)':cb=128:cr=128 -c:a aac -t 4 b.mp4"
