@@ -6,9 +6,10 @@ use std::time::Duration;
 use anyhow::{Context as _, Result};
 use egui::{Key, Vec2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use quickcam_core::Quality;
 
+use super::probe::{file_name, focused_label, layout_problems, tab_order};
 use crate::bar::{self, BarAction, BarFocus, BarMode, BarModel};
 use crate::save_view::{self, Format, SaveAction, SaveFocus, SaveModel, Stage};
 use crate::script::{Checks, record};
@@ -113,7 +114,7 @@ fn save_model(stage: Stage) -> Box<SaveModel> {
         format: Format::Mp4,
         quality: Quality::High,
         estimate: Some(12_340_000),
-        summary: "00:12 · 960×540".into(),
+        summary: "960×540 · 00:12.0".into(),
         audio_missing: false,
         preview: None,
         confirm_discard: false,
@@ -169,51 +170,8 @@ fn scenes() -> Vec<(&'static str, Scene)> {
     ]
 }
 
-/// 창 밖으로 나간 요소와 서로 겹친 단추를 찾는다.
-fn layout_problems(harness: &Harness<'_, State>) -> Vec<String> {
-    let bounds =
-        egui::Rect::from_min_size(egui::pos2(MARGIN, MARGIN), harness.state().size).expand(0.5);
-    let mut problems = Vec::new();
-    let mut buttons: Vec<(String, egui::Rect)> = Vec::new();
-    let mut found = 0;
-    for node in harness.root().query_all_by(|_| true) {
-        let data = node.accesskit_node();
-        let Some(label) = data.label().or_else(|| data.value()) else {
-            continue;
-        };
-        let rect = node.rect();
-        found += 1;
-        if !bounds.contains_rect(rect) {
-            problems.push(format!("창 밖: {label} {rect:?}"));
-        }
-        if rect.width() < 1.0 || rect.height() < 1.0 {
-            problems.push(format!("크기 0: {label}"));
-        }
-        use egui::accesskit::Role;
-        if matches!(
-            data.role(),
-            Role::Button | Role::RadioButton | Role::CheckBox
-        ) {
-            for (other, taken) in &buttons {
-                if taken.shrink(0.5).intersects(rect.shrink(0.5)) {
-                    problems.push(format!("겹침: {label} / {other}"));
-                }
-            }
-            buttons.push((label, rect));
-        }
-    }
-    if found == 0 {
-        problems.push("요소를 하나도 찾지 못했습니다".into());
-    }
-    problems
-}
-
-fn file_name(name: &str, scale: f32) -> String {
-    if scale == 1.0 {
-        format!("{name}.png")
-    } else {
-        format!("{name}@150.png")
-    }
+fn content(harness: &Harness<'_, State>) -> egui::Rect {
+    egui::Rect::from_min_size(egui::pos2(MARGIN, MARGIN), harness.state().size)
 }
 
 fn picture(harness: &mut Harness<'_, State>, scale: f32, path: &Path) -> Result<()> {
@@ -237,7 +195,7 @@ pub fn scenes_to_png(folder: &Path, checks: &Checks) -> Result<()> {
             let mut harness = harness(scene, scale);
             let file = file_name(name, scale);
             picture(&mut harness, scale, &folder.join(&file))?;
-            let problems = layout_problems(&harness);
+            let problems = layout_problems(&harness, content(&harness));
             record(
                 checks,
                 &format!("16 넘침과 겹침: {file}"),
@@ -247,27 +205,6 @@ pub fn scenes_to_png(folder: &Path, checks: &Checks) -> Result<()> {
         }
     }
     Ok(())
-}
-
-fn focused_label(harness: &Harness<'_, State>) -> String {
-    harness
-        .root()
-        .query_all_by(|node| node.is_focused())
-        .find_map(|node| {
-            let data = node.accesskit_node();
-            data.label().or_else(|| data.value())
-        })
-        .unwrap_or_default()
-}
-
-fn tab_order(harness: &mut Harness<'_, State>, count: usize) -> Vec<String> {
-    (0..count)
-        .map(|_| {
-            harness.key_press(Key::Tab);
-            harness.run_steps(2);
-            focused_label(harness)
-        })
-        .collect()
 }
 
 fn ring_against_fill(harness: &mut Harness<'_, State>, scale: f32) -> Result<(bool, String)> {
@@ -391,7 +328,7 @@ pub fn operations(folder: &Path, checks: &Checks) -> Result<()> {
         order.join(" → "),
     );
     let mut save = harness(Scene::Save(save_model(Stage::Ready), Vec::new()), 1.0);
-    let expected = ["MP4", "GIF", "높음", "보통", "낮음", "저장"];
+    let expected = ["편집", "MP4", "GIF", "높음", "보통", "낮음", "저장"];
     let order = tab_order(&mut save, expected.len());
     record(
         checks,
@@ -445,6 +382,28 @@ pub fn operations(folder: &Path, checks: &Checks) -> Result<()> {
             actions == &[BarAction::DismissError],
             format!("{actions:?}"),
         );
+    }
+
+    for (when, stage, expected) in [
+        ("저장 전", Stage::Ready, vec![SaveAction::Edit]),
+        (
+            "저장 뒤",
+            Stage::Saved("a.mp4".into()),
+            vec![SaveAction::Edit],
+        ),
+        ("저장 중", Stage::Saving(0.5), Vec::new()),
+    ] {
+        let mut harness = harness(Scene::Save(save_model(stage), Vec::new()), 1.0);
+        harness.get_by_label("편집").click();
+        harness.run_steps(2);
+        if let Scene::Save(_, actions) = &harness.state().scene {
+            record(
+                checks,
+                &format!("저장 창의 「편집」: {when}"),
+                *actions == expected,
+                format!("{actions:?}"),
+            );
+        }
     }
 
     let mut failed = harness(

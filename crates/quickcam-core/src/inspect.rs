@@ -1,4 +1,4 @@
-//! 저장한 파일을 다시 읽어 길이와 트랙을 확인한다.
+//! 저장한 파일을 다시 읽어 길이, 크기, 트랙을 확인한다.
 
 use std::fs::File;
 use std::io::BufReader;
@@ -11,6 +11,8 @@ pub struct Mp4Info {
     pub duration_ms: u64,
     pub video_ms: Option<u64>,
     pub audio_ms: Option<u64>,
+    /// 영상 트랙이 보여 줄 크기.
+    pub size: Option<(u32, u32)>,
 }
 
 pub fn mp4(path: &Path) -> Result<Mp4Info> {
@@ -30,7 +32,10 @@ pub fn mp4(path: &Path) -> Result<Mp4Info> {
         let handler = child(media, b"hdlr").and_then(|data| data.get(8..12));
         let length = child(media, b"mdhd").map(duration_ms).transpose()?;
         match handler {
-            Some(b"vide") => info.video_ms = length,
+            Some(b"vide") => {
+                info.video_ms = length;
+                info.size = child(track, b"tkhd").and_then(track_size);
+            }
             Some(b"soun") => info.audio_ms = length,
             _ => {}
         }
@@ -38,16 +43,27 @@ pub fn mp4(path: &Path) -> Result<Mp4Info> {
     Ok(info)
 }
 
-/// 프레임 수와 길이(ms).
-pub fn gif(path: &Path) -> Result<(usize, u64)> {
+#[derive(Clone, Copy, Debug)]
+pub struct GifInfo {
+    pub frames: usize,
+    pub duration_ms: u64,
+    pub size: (u32, u32),
+}
+
+pub fn gif(path: &Path) -> Result<GifInfo> {
     let mut decoder = ::gif::DecodeOptions::new().read_info(BufReader::new(File::open(path)?))?;
-    let mut count = 0;
+    let size = (u32::from(decoder.width()), u32::from(decoder.height()));
+    let mut frames = 0;
     let mut centiseconds = 0;
     while let Some(frame) = decoder.read_next_frame()? {
-        count += 1;
+        frames += 1;
         centiseconds += u64::from(frame.delay);
     }
-    Ok((count, centiseconds * 10))
+    Ok(GifInfo {
+        frames,
+        duration_ms: centiseconds * 10,
+        size,
+    })
 }
 
 fn boxes(mut data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
@@ -72,6 +88,13 @@ fn child<'a>(data: &'a [u8], name: &[u8; 4]) -> Option<&'a [u8]> {
     boxes(data)
         .find(|(kind, _)| kind == name)
         .map(|(_, body)| body)
+}
+
+/// `tkhd`의 마지막 8바이트는 16.16 고정 소수점의 가로와 세로다.
+fn track_size(data: &[u8]) -> Option<(u32, u32)> {
+    let tail = data.get(data.len().checked_sub(8)?..)?;
+    let side = |at: usize| u32::from(u16::from_be_bytes([tail[at], tail[at + 1]]));
+    Some((side(0), side(4)))
 }
 
 /// `mvhd`와 `mdhd`는 앞부분 배치가 같다.

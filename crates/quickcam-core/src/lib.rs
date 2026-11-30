@@ -1,5 +1,6 @@
 pub mod audio;
 pub mod clock;
+pub mod edit;
 pub mod estimate;
 pub mod gif_export;
 pub mod inspect;

@@ -1,4 +1,4 @@
-//! 창 하나가 조작 막대와 저장 창을 번갈아 맡는다.
+//! 창 하나가 조작 막대, 편집기, 저장 창을 번갈아 맡는다.
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -6,19 +6,21 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::Result;
-use egui::{ViewportCommand, WindowLevel};
+use egui::ViewportCommand;
 use quickcam_win::frame::{FrameEvent, RecordFrame};
 use quickcam_win::overlay::{self, PickMode, Picked};
-use quickcam_win::{Recorder, Rect, Target, screen};
+use quickcam_win::{AudioStatus, Recorder, Rect, Target, screen};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use crate::bar::{self, BarAction, BarFocus, BarMode, BarModel};
+use crate::editor::EditSession;
 use crate::save_session::SaveSession;
-use crate::save_view::{self, SaveAction, SaveFocus, Stage};
+use crate::save_view;
 use crate::script::Drive;
 use crate::theme;
 
 mod placement;
+mod review;
 
 use placement::initial_region;
 
@@ -28,7 +30,9 @@ enum Mode {
     Ready,
     Picking(Receiver<Result<Picked>>),
     Recording(Recorder, PathBuf),
-    Save(Box<SaveSession>),
+    Edit(Box<EditSession>),
+    /// 저장 창. 편집기는 돌아갈 때까지 편집 상태를 갖고 있는다.
+    Save(Box<SaveSession>, Box<EditSession>),
 }
 
 pub struct QuickCam {
@@ -43,7 +47,7 @@ pub struct QuickCam {
     area: Rect,
     bar: BarModel,
     mode: Mode,
-    /// 막대를 놓은 자리.
+    /// 막대나 창을 놓은 자리.
     placed: Option<(i32, i32)>,
     /// 둥글게 자른 막대 창의 크기.
     shaped: Option<(i32, i32)>,
@@ -101,7 +105,7 @@ impl QuickCam {
     /// 시각 검수를 마치고 임시 녹화를 지운 뒤 앱을 닫는다.
     pub fn discard_and_close(&mut self) {
         match std::mem::replace(&mut self.mode, Mode::Ready) {
-            Mode::Save(session) => session.discard(),
+            Mode::Edit(editor) | Mode::Save(_, editor) => editor.discard(),
             Mode::Recording(recorder, dir) => {
                 drop(recorder.stop());
                 let _ = std::fs::remove_dir_all(dir);
@@ -113,7 +117,14 @@ impl QuickCam {
 
     pub fn session(&mut self) -> Option<&mut SaveSession> {
         match &mut self.mode {
-            Mode::Save(session) => Some(session),
+            Mode::Save(session, _) => Some(session),
+            _ => None,
+        }
+    }
+
+    pub fn editor(&self) -> Option<&EditSession> {
+        match &self.mode {
+            Mode::Edit(editor) => Some(editor),
             _ => None,
         }
     }
@@ -268,37 +279,17 @@ impl QuickCam {
         match recorder.stop() {
             Ok(recorded) => {
                 self.frame.set_visible(false);
-                let session = SaveSession::new(self.context.clone(), dir, recorded);
-                self.mode = Mode::Save(Box::new(session));
-                self.exclude_window(false);
-                self.send(ViewportCommand::Decorations(true));
-                self.send(ViewportCommand::WindowLevel(WindowLevel::Normal));
-                self.send(ViewportCommand::Title("퀵캠 저장".into()));
-                self.send(ViewportCommand::Focus);
-                self.placed = None;
-                self.shaped = None;
-                if let Some(hwnd) = self.hwnd {
-                    screen::shape_window(hwnd, None);
-                }
+                let audio_missing = matches!(recorded.audio, AudioStatus::Unavailable(_));
+                let editor =
+                    EditSession::new(self.context.clone(), dir, recorded.project, audio_missing);
+                self.mode = Mode::Edit(Box::new(editor));
+                self.show_editor_window();
             }
             Err(error) => {
                 let _ = std::fs::remove_dir_all(dir);
                 self.fail(format!("녹화를 저장할 수 없습니다: {error:#}"));
             }
         }
-    }
-
-    fn close_save_window(&mut self) {
-        if let Mode::Save(session) = std::mem::replace(&mut self.mode, Mode::Ready) {
-            session.discard();
-        }
-        self.send(ViewportCommand::Decorations(false));
-        self.send(ViewportCommand::WindowLevel(WindowLevel::AlwaysOnTop));
-        self.send(ViewportCommand::Title("퀵캠".into()));
-        self.exclude_window(true);
-        self.frame.set_visible(true);
-        self.bar.focus = Some(BarFocus::Record);
-        self.placed = None;
     }
 
     pub fn bar_action(&mut self, action: BarAction) {
@@ -348,56 +339,6 @@ impl QuickCam {
         }
     }
 
-    fn save_action(&mut self, action: SaveAction, window: &eframe::Frame) {
-        let Mode::Save(session) = &mut self.mode else {
-            return;
-        };
-        match action {
-            SaveAction::Format(_) | SaveAction::Quality(_) => session.choices_changed(),
-            SaveAction::Save => {
-                let extension = session.model.format.extension();
-                let chosen = rfd::FileDialog::new()
-                    .set_parent(window)
-                    .set_file_name(format!("퀵캠-{}.{extension}", screen::timestamp_name()))
-                    .add_filter(extension.to_uppercase(), &[extension])
-                    .save_file();
-                match chosen {
-                    Some(path) => session.save(path),
-                    None => session.model.focus = Some(SaveFocus::Save),
-                }
-            }
-            SaveAction::OpenFolder => {
-                if let Some(path) = &session.saved
-                    && let Err(error) = screen::reveal_in_explorer(path)
-                {
-                    session.model.stage = Stage::Failed(format!("{error:#}"));
-                }
-            }
-            SaveAction::Close => self.request_close_save(),
-            SaveAction::Discard => self.close_save_window(),
-            SaveAction::Keep => {
-                session.model.confirm_discard = false;
-                session.model.focus = Some(SaveFocus::Save);
-            }
-        }
-    }
-
-    /// 저장 창을 닫는다. 아직 저장하지 않았으면 버릴지 먼저 묻는다.
-    fn request_close_save(&mut self) {
-        let Mode::Save(session) = &mut self.mode else {
-            return;
-        };
-        if session.is_saving() {
-            return;
-        }
-        if session.saved.is_some() {
-            self.close_save_window();
-        } else {
-            session.model.confirm_discard = true;
-            session.model.focus = Some(SaveFocus::Keep);
-        }
-    }
-
     /// 창의 닫기 단추와 Alt+F4.
     fn handle_close_request(&mut self) {
         let requested = self
@@ -406,13 +347,21 @@ impl QuickCam {
         if !requested || self.script.as_ref().is_some_and(|script| script.finished()) {
             return;
         }
-        match self.mode {
+        match &mut self.mode {
             Mode::Ready | Mode::Picking(_) => {}
             Mode::Recording(..) => {
                 self.send(ViewportCommand::CancelClose);
                 self.stop_recording();
             }
-            Mode::Save(_) => {
+            Mode::Edit(editor) => {
+                let request = editor.request_close();
+                self.send(ViewportCommand::CancelClose);
+                self.context.request_repaint();
+                if let Some(request) = request {
+                    self.edit_request(request);
+                }
+            }
+            Mode::Save(..) => {
                 self.send(ViewportCommand::CancelClose);
                 self.request_close_save();
             }
@@ -450,7 +399,7 @@ impl QuickCam {
                     .request_repaint_after(Duration::from_millis(100));
             }
         }
-        if let Mode::Save(session) = &mut self.mode {
+        if let Mode::Save(session, _) = &mut self.mode {
             session.poll();
         }
     }
@@ -484,21 +433,31 @@ impl eframe::App for QuickCam {
             self.hwnd = Some(handle.hwnd.get());
             self.exclude_window(true);
         }
-        if let Mode::Save(session) = &mut self.mode {
-            let (height, actions) = save_view::show(ui, &mut session.model);
-            let size = egui::vec2(theme::SAVE_WIDTH, height);
-            self.fit(size);
-            self.center_save_window(size);
-            for action in actions {
-                self.save_action(action, window);
+        match &mut self.mode {
+            Mode::Edit(editor) => {
+                let request = editor.ui(ui);
+                self.center_window(self.editor_size());
+                if let Some(request) = request {
+                    self.edit_request(request);
+                }
             }
-        } else {
-            let (size, actions) = bar::show(ui, &mut self.bar);
-            self.fit(size);
-            self.place_bar(size);
-            self.round_bar();
-            for action in actions {
-                self.bar_action(action);
+            Mode::Save(session, _) => {
+                let (height, actions) = save_view::show(ui, &mut session.model);
+                let size = egui::vec2(theme::SAVE_WIDTH, height);
+                self.fit(size);
+                self.center_window(size);
+                for action in actions {
+                    self.save_action(action, window);
+                }
+            }
+            _ => {
+                let (size, actions) = bar::show(ui, &mut self.bar);
+                self.fit(size);
+                self.place_bar(size);
+                self.round_bar();
+                for action in actions {
+                    self.bar_action(action);
+                }
             }
         }
     }

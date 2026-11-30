@@ -1,7 +1,7 @@
-//! 창 크기와 자리. 막대는 녹화할 곳을 따라다니고 저장 창은 가운데에 뜬다.
+//! 창 모양, 크기, 자리. 막대는 녹화할 곳을 따라다니고 편집기와 저장 창은 가운데에 뜬다.
 
 use anyhow::Result;
-use egui::ViewportCommand;
+use egui::{ViewportCommand, WindowLevel};
 use quickcam_win::{Rect, screen};
 
 use super::{Mode, QuickCam};
@@ -29,7 +29,7 @@ impl QuickCam {
             .input(|input| input.viewport().minimized == Some(true));
         if minimized != self.minimized {
             self.minimized = minimized;
-            if !matches!(self.mode, Mode::Save(_) | Mode::Picking(_)) {
+            if !matches!(self.mode, Mode::Edit(_) | Mode::Save(..) | Mode::Picking(_)) {
                 self.frame.set_visible(!minimized);
             }
         }
@@ -84,7 +84,67 @@ impl QuickCam {
         }
     }
 
-    pub(super) fn center_save_window(&mut self, size: egui::Vec2) {
+    /// 처음 편집기 크기. 작업 영역에 맞추되 가장 작은 크기보다 작아지지 않는다.
+    pub(super) fn editor_size(&self) -> egui::Vec2 {
+        let Ok(monitor) = screen::monitor_for(self.region) else {
+            return theme::EDITOR_SIZE;
+        };
+        let work = egui::vec2(monitor.work.width as f32, monitor.work.height as f32);
+        let share = work * (theme::EDITOR_WORK_SHARE / monitor.scale);
+        share.min(theme::EDITOR_SIZE).max(theme::EDITOR_MIN_SIZE)
+    }
+
+    pub(super) fn show_editor_window(&mut self) {
+        self.show_titled_window("퀵캠 편집");
+        self.send(ViewportCommand::Resizable(true));
+        self.enable_maximize(true);
+        self.send(ViewportCommand::MinInnerSize(theme::EDITOR_MIN_SIZE));
+        self.send(ViewportCommand::InnerSize(self.editor_size()));
+    }
+
+    pub(super) fn show_save_window(&mut self) {
+        self.fix_window_size();
+        self.show_titled_window("퀵캠 저장");
+    }
+
+    pub(super) fn show_bar_window(&mut self) {
+        self.fix_window_size();
+        self.send(ViewportCommand::Decorations(false));
+        self.send(ViewportCommand::WindowLevel(WindowLevel::AlwaysOnTop));
+        self.send(ViewportCommand::Title("퀵캠".into()));
+        self.placed = None;
+    }
+
+    fn show_titled_window(&mut self, title: &str) {
+        self.exclude_window(false);
+        self.send(ViewportCommand::Decorations(true));
+        self.send(ViewportCommand::WindowLevel(WindowLevel::Normal));
+        self.send(ViewportCommand::Title(title.into()));
+        self.send(ViewportCommand::Focus);
+        self.placed = None;
+        self.shaped = None;
+        if let Some(hwnd) = self.hwnd {
+            screen::shape_window(hwnd, None);
+        }
+    }
+
+    /// 편집기에서 키운 창을 내용에 맞추는 고정 창으로 되돌린다.
+    fn fix_window_size(&self) {
+        self.send(ViewportCommand::Maximized(false));
+        self.send(ViewportCommand::Resizable(false));
+        self.enable_maximize(false);
+        self.send(ViewportCommand::MinInnerSize(egui::Vec2::ZERO));
+    }
+
+    fn enable_maximize(&self, maximize: bool) {
+        self.send(ViewportCommand::EnableButtons {
+            close: true,
+            minimized: true,
+            maximize,
+        });
+    }
+
+    pub(super) fn center_window(&mut self, size: egui::Vec2) {
         let (Some(hwnd), Ok(monitor)) = (self.hwnd, screen::monitor_for(self.region)) else {
             return;
         };
