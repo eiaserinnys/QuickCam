@@ -102,6 +102,7 @@ fn save_plan_keeps_audio_and_video_the_same_length() {
             channels: 2,
             file: "audio.pcm".into(),
         }),
+        crop: None,
     };
 
     let plan = SavePlan::new(&project);

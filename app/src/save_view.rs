@@ -60,6 +60,7 @@ pub enum SaveAction {
     Quality(Quality),
     Save,
     OpenFolder,
+    Edit,
     Close,
     Discard,
     Keep,
@@ -87,7 +88,7 @@ pub fn show(ui: &mut Ui, model: &mut SaveModel) -> (f32, Vec<SaveAction>) {
                 ui.set_width(width);
                 ui.spacing_mut().item_spacing.y = theme::SPACE_2;
                 preview(ui, model, width);
-                summary(ui, model);
+                summary(ui, model, width, &mut actions);
                 ui.add_space(theme::SPACE_2);
                 let idle = !matches!(model.stage, Stage::Saving(_)) && !model.confirm_discard;
                 ui.add_enabled_ui(idle, |ui| choices(ui, model, &mut actions));
@@ -113,7 +114,8 @@ pub fn show(ui: &mut Ui, model: &mut SaveModel) -> (f32, Vec<SaveAction>) {
     (response.inner.rect.height(), actions)
 }
 
-fn summary(ui: &mut Ui, model: &SaveModel) {
+/// 길이와 크기, 그 오른쪽 끝에 편집기로 돌아가는 단추.
+fn summary(ui: &mut Ui, model: &SaveModel, width: f32, actions: &mut Vec<SaveAction>) {
     let part = |color| egui::TextFormat::simple(theme::font(theme::META), color);
     let mut line = egui::text::LayoutJob::default();
     line.append(&model.summary, 0.0, part(theme::MUTED));
@@ -121,7 +123,21 @@ fn summary(ui: &mut Ui, model: &SaveModel) {
         line.append(" · ", 0.0, part(theme::MUTED));
         line.append("PC 소리 없음", 0.0, part(theme::ACCENT));
     }
-    ui.label(line);
+    ui.allocate_ui_with_layout(
+        vec2(width, theme::CONTROL),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.label(line);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let idle = !matches!(model.stage, Stage::Saving(_)) && !model.confirm_discard;
+                ui.add_enabled_ui(idle, |ui| {
+                    if widgets::button(ui, "편집", Kind::Secondary, None, None).clicked() {
+                        actions.push(SaveAction::Edit);
+                    }
+                });
+            });
+        },
+    );
 }
 
 fn preview(ui: &mut Ui, model: &SaveModel, width: f32) {

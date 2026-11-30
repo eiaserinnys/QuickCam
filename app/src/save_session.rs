@@ -6,15 +6,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 
+use crate::bar::clock_text;
+use crate::save_view::{Format, SaveFocus, SaveModel, Stage};
 use quickcam_core::Quality;
 use quickcam_core::estimate;
 use quickcam_core::gif_export::save_gif;
 use quickcam_core::plan::SavePlan;
 use quickcam_core::project::Project;
-use quickcam_win::{AudioStatus, Recorded};
-
-use crate::bar::clock_text;
-use crate::save_view::{Format, SaveFocus, SaveModel, Stage};
 
 struct Job {
     done: Receiver<Result<(), String>>,
@@ -24,7 +22,7 @@ struct Job {
 
 pub struct SaveSession {
     pub model: SaveModel,
-    /// 녹화가 담긴 임시 프로젝트 폴더.
+    /// 녹화가 담긴 임시 프로젝트 폴더. 지우는 것은 편집기가 한다.
     dir: PathBuf,
     project: Project,
     context: egui::Context,
@@ -34,11 +32,16 @@ pub struct SaveSession {
 }
 
 impl SaveSession {
-    pub fn new(context: egui::Context, dir: PathBuf, recorded: Recorded) -> Self {
-        let Recorded { project, audio } = recorded;
+    pub fn new(
+        context: egui::Context,
+        dir: PathBuf,
+        project: Project,
+        audio_missing: bool,
+    ) -> Self {
+        let (width, height) = project.output_size();
         let length = std::time::Duration::from_micros(SavePlan::new(&project).total_us);
         let preview = project.read_frame(&dir, 0).ok().map(|rgb| {
-            let size = [project.width as usize, project.height as usize];
+            let size = [width as usize, height as usize];
             context.load_texture(
                 "preview",
                 egui::ColorImage::from_rgb(size, &rgb),
@@ -50,13 +53,8 @@ impl SaveSession {
             format: Format::Mp4,
             quality: Quality::High,
             estimate: None,
-            summary: format!(
-                "{} · {}×{}",
-                clock_text(length),
-                project.width,
-                project.height
-            ),
-            audio_missing: matches!(audio, AudioStatus::Unavailable(_)),
+            summary: format!("{} · {width}×{height}", clock_text(length)),
+            audio_missing,
             preview,
             confirm_discard: false,
             focus: Some(SaveFocus::Save),
@@ -166,12 +164,6 @@ impl SaveSession {
             }
         }
         self.job = None;
-    }
-
-    /// 임시 녹화를 지운다.
-    pub fn discard(self) {
-        // 지우지 못해도 임시 폴더에 남을 뿐이다.
-        let _ = std::fs::remove_dir_all(self.dir);
     }
 }
 

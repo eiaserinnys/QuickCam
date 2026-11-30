@@ -1,5 +1,6 @@
-//! 창 없이 녹화와 저장을 끝까지 돌리고 `report.json`을 쓴다.
+//! 창 없이 녹화, 편집, 저장을 끝까지 돌리고 `report.json`을 쓴다.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::thread;
@@ -7,10 +8,12 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Result, ensure};
 use quickcam_core::Quality;
+use quickcam_core::edit::EditHistory;
+use quickcam_core::estimate::mp4_dimensions;
 use quickcam_core::gif_export::save_gif;
 use quickcam_core::inspect;
 use quickcam_core::plan::SavePlan;
-use quickcam_core::project::{AudioMeta, Project};
+use quickcam_core::project::{AudioMeta, Crop, Project};
 use quickcam_win::{AudioStatus, Recorder, Rect, Target, input, mp4, screen};
 use serde_json::{Value, json};
 
@@ -87,16 +90,24 @@ fn record_and_save(folder: &Path, report: &mut serde_json::Map<String, Value>) -
     );
     ensure!(!project.frames.is_empty(), "프레임이 없습니다");
 
+    // 소리는 녹화 시계를 따라가므로 편집 전 길이만큼 만든다.
+    let recorded_us = project
+        .frames
+        .last()
+        .map_or(0, |frame| frame.time_us + frame.span_us);
+    let project = edit(project, report)?;
+
     let mut files = serde_json::Map::new();
     let gif = folder.join("selftest.gif");
     save_gif(&work, &project, Quality::Medium, &gif, &mut |_, _| {})?;
-    let (frames, duration_ms) = inspect::gif(&gif)?;
+    let info = inspect::gif(&gif)?;
     files.insert(
         "gif".into(),
         json!({
             "bytes": fs::metadata(&gif)?.len(),
-            "duration_ms": duration_ms,
-            "frames": frames,
+            "duration_ms": info.duration_ms,
+            "frames": info.frames,
+            "size": [info.size.0, info.size.1],
         }),
     );
     report.insert("files".into(), Value::Object(files.clone()));
@@ -104,7 +115,7 @@ fn record_and_save(folder: &Path, report: &mut serde_json::Map<String, Value>) -
     save_mp4(folder, "mp4", &work, &project, &mut files, report)?;
     // 러너처럼 소리 장치가 없는 곳에서도 AAC 길을 확인한다.
     if project.audio.is_none() {
-        let tone = with_tone(&work, &project)?;
+        let tone = with_tone(&work, &project, recorded_us)?;
         save_mp4(
             folder,
             "mp4_synthetic_audio",
@@ -135,6 +146,7 @@ fn save_mp4(
             "duration_ms": info.duration_ms,
             "video_ms": info.video_ms,
             "audio_ms": info.audio_ms,
+            "size": info.size.map(|(width, height)| [width, height]),
         }),
     );
     report.insert("files".into(), Value::Object(files.clone()));
@@ -146,13 +158,45 @@ fn save_mp4(
     Ok(())
 }
 
-fn with_tone(work: &Path, project: &Project) -> Result<Project> {
+/// 편집 모델로 3장 지우고, 1장의 지연을 두 배로 하고, 가운데를 자른다.
+fn edit(mut project: Project, report: &mut serde_json::Map<String, Value>) -> Result<Project> {
+    let before = project.frames.len();
+    ensure!(before > 4, "편집할 프레임이 모자랍니다: {before}장");
+    let mut history = EditHistory::default();
+    history.remove(&mut project, &BTreeSet::from([1, 2, 3]));
+    let delay = project.frames[1].delay_ms * 2;
+    history.set_delay(&mut project, &BTreeSet::from([1]), delay);
+    // 홀수 크기를 골라 mp4의 짝수 맞춤까지 확인한다.
+    let (width, height) = (project.width / 2 + 1, project.height / 2 + 1);
+    let crop = Crop {
+        x: (project.width - width) / 2,
+        y: (project.height - height) / 2,
+        width,
+        height,
+    };
+    history.set_crop(&mut project, Some(crop));
+    let (width, height) = project.output_size();
+    let mp4 = mp4_dimensions(width, height);
+    report.insert(
+        "edit".into(),
+        json!({
+            "frames": project.frames.len(),
+            "doubled_delay_ms": project.frames[1].delay_ms,
+            "planned_ms": SavePlan::new(&project).total_us / 1000,
+            "output_size": [width, height],
+            "mp4_size": [mp4.0, mp4.1],
+        }),
+    );
+    Ok(project)
+}
+
+fn with_tone(work: &Path, project: &Project, recorded_us: u64) -> Result<Project> {
     let audio = AudioMeta {
         sample_rate: 48_000,
         channels: 2,
         file: "tone.pcm".into(),
     };
-    let length = audio.format().frames_at(SavePlan::new(project).total_us);
+    let length = audio.format().frames_at(recorded_us);
     let bytes: Vec<u8> = (0..length)
         .flat_map(|i| {
             let value =

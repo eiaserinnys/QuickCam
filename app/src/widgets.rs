@@ -1,8 +1,8 @@
-//! 알약 단추, 아이콘 단추, 세그먼트, 스위치, 숫자 칸.
+//! 알약 단추, 아이콘 단추, 세그먼트, 스위치, 숫자 칸, 프레임 목록 줄, 재생 줄.
 
 use egui::{
-    Align2, Color32, CornerRadius, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo,
-    pos2, vec2,
+    Align, Align2, Color32, CornerRadius, Layout, Rect, Response, Role, Sense, Stroke, StrokeKind,
+    TextureHandle, Ui, WidgetInfo, pos2, vec2,
 };
 
 use crate::theme;
@@ -20,6 +20,12 @@ pub enum Icon {
     Play,
     Stop,
     Close,
+    Undo,
+    Redo,
+    First,
+    Previous,
+    Next,
+    Last,
 }
 
 fn focus_ring(ui: &Ui, response: &Response, rect: Rect, radius: CornerRadius, color: Color32) {
@@ -64,6 +70,59 @@ fn paint_icon(ui: &Ui, icon: Icon, rect: Rect, color: Color32) {
             let cross = rect.shrink(1.0);
             painter.line_segment([cross.left_top(), cross.right_bottom()], stroke);
             painter.line_segment([cross.right_top(), cross.left_bottom()], stroke);
+        }
+        Icon::Undo | Icon::Redo => {
+            // 오른쪽으로 부푼 갈고리 화살표. 다시 하기는 좌우를 뒤집는다.
+            let flip = icon == Icon::Redo;
+            let at = |x: f32, y: f32| {
+                let x = if flip { rect.width() - x } else { x };
+                rect.min + vec2(x, y)
+            };
+            let (top, bottom) = (3.0, rect.height() - 1.0);
+            let (turn, radius) = (rect.width() - 5.0, (bottom - top) / 2.0);
+            let mut line = vec![at(1.0, top)];
+            line.extend((0..=8).map(|step| {
+                let angle = std::f32::consts::PI * (step as f32 / 8.0 - 0.5);
+                at(
+                    turn + radius * angle.cos(),
+                    top + radius * (1.0 + angle.sin()),
+                )
+            }));
+            line.push(at(4.0, bottom));
+            painter.add(egui::Shape::line(line, stroke));
+            painter.add(egui::Shape::line(
+                vec![at(4.0, 0.0), at(1.0, top), at(4.0, 6.0)],
+                stroke,
+            ));
+        }
+        Icon::Previous | Icon::Next => {
+            let side = if icon == Icon::Next { 3.0 } else { -3.0 };
+            let center = rect.center();
+            painter.add(egui::Shape::line(
+                vec![
+                    center + vec2(-side / 2.0 - side / 6.0, -5.0),
+                    center + vec2(side / 2.0 + side / 6.0, 0.0),
+                    center + vec2(-side / 2.0 - side / 6.0, 5.0),
+                ],
+                stroke,
+            ));
+        }
+        Icon::First | Icon::Last => {
+            let last = icon == Icon::Last;
+            let at = |x: f32, y: f32| {
+                let x = if last { rect.width() - x } else { x };
+                rect.min + vec2(x, y)
+            };
+            painter.line_segment([at(1.0, 1.0), at(1.0, rect.height() - 1.0)], stroke);
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    at(3.0, rect.height() / 2.0),
+                    at(rect.width(), 1.0),
+                    at(rect.width(), rect.height() - 1.0),
+                ],
+                color,
+                Stroke::NONE,
+            ));
         }
     }
 }
@@ -124,15 +183,21 @@ pub fn button(
 }
 
 pub fn icon_button(ui: &mut Ui, label: &str, icon: Icon) -> Response {
+    let enabled = ui.is_enabled();
     let (rect, response) =
         ui.allocate_exact_size(vec2(theme::CONTROL, theme::CONTROL), Sense::click());
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label));
     let radius = theme::pill(rect.height());
-    if response.hovered() {
+    if response.hovered() && enabled {
         ui.painter().rect_filled(rect, radius, theme::SURFACE);
     }
     let area = Rect::from_center_size(rect.center(), vec2(theme::ICON, theme::ICON));
-    paint_icon(ui, icon, area, theme::MUTED);
+    let color = match (enabled, icon) {
+        (false, _) => theme::DISABLED,
+        (true, Icon::Close) => theme::MUTED,
+        (true, _) => theme::TEXT,
+    };
+    paint_icon(ui, icon, area, color);
     focus_ring(ui, &response, rect, radius, theme::ACCENT);
     response
 }
@@ -290,4 +355,112 @@ pub fn muted(ui: &mut Ui, text: &str) {
         theme::font(theme::META),
         theme::MUTED,
     );
+}
+
+/// 프레임 목록 한 줄: 썸네일, 번호, 지연. 선택 이동은 키가 맡아 초점을 받지 않는다.
+pub fn frame_row(
+    ui: &mut Ui,
+    thumb: Option<&TextureHandle>,
+    number: usize,
+    delay_ms: u32,
+    selected: bool,
+    current: bool,
+) -> Response {
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), theme::ROW_HEIGHT), Sense::CLICK);
+    response.widget_info(|| {
+        WidgetInfo::selected(
+            Role::ListBoxOption,
+            true,
+            selected,
+            format!("프레임 {number}"),
+        )
+    });
+    let radius = CornerRadius::same(theme::RADIUS_INNER);
+    if selected {
+        ui.painter().rect_filled(rect, radius, theme::SURFACE_HOVER);
+    } else if response.hovered() {
+        ui.painter().rect_filled(rect, radius, theme::SURFACE);
+    }
+    let slot = Rect::from_min_size(
+        rect.min + vec2(theme::SPACE_1, theme::SPACE_1),
+        theme::THUMB,
+    );
+    ui.painter().rect_filled(slot, radius, theme::SURFACE);
+    if let Some(texture) = thumb {
+        let size = texture.size_vec2();
+        let scale = (slot.width() / size.x).min(slot.height() / size.y);
+        egui::Image::new(texture)
+            .corner_radius(CornerRadius::same(theme::SPACE_1 as u8))
+            .paint_at(ui, Rect::from_center_size(slot.center(), size * scale));
+    }
+    let left = slot.right() + theme::SPACE_2;
+    ui.painter().text(
+        pos2(left, rect.center().y),
+        Align2::LEFT_BOTTOM,
+        number.to_string(),
+        theme::font(theme::BODY),
+        theme::TEXT,
+    );
+    ui.painter().text(
+        pos2(left, rect.center().y),
+        Align2::LEFT_TOP,
+        format!("{delay_ms} ms"),
+        theme::font(theme::META),
+        theme::MUTED,
+    );
+    if current {
+        ui.painter().rect_stroke(
+            rect,
+            radius,
+            Stroke::new(theme::FOCUS_STROKE, theme::ACCENT),
+            StrokeKind::Inside,
+        );
+    }
+    response
+}
+
+#[derive(Clone, Copy)]
+pub enum Transport {
+    First,
+    Previous,
+    Toggle,
+    Next,
+    Last,
+}
+
+/// 처음, 이전, 재생/멈춤, 다음, 끝 단추와 오른쪽 끝의 시간.
+pub fn playback_row(ui: &mut Ui, playing: bool, time: &str) -> Option<Transport> {
+    let mut pressed = None;
+    ui.allocate_ui_with_layout(
+        vec2(ui.available_width(), theme::CONTROL),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = theme::SPACE_1;
+            let toggle = if playing {
+                ("멈춤", Icon::Pause)
+            } else {
+                ("재생", Icon::Play)
+            };
+            for ((label, icon), transport) in [
+                (("처음", Icon::First), Transport::First),
+                (("이전", Icon::Previous), Transport::Previous),
+                (toggle, Transport::Toggle),
+                (("다음", Icon::Next), Transport::Next),
+                (("끝", Icon::Last), Transport::Last),
+            ] {
+                if icon_button(ui, label, icon).clicked() {
+                    pressed = Some(transport);
+                }
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(
+                    egui::RichText::new(time)
+                        .size(theme::META)
+                        .color(theme::MUTED),
+                );
+            });
+        },
+    );
+    pressed
 }

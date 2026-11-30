@@ -1,15 +1,19 @@
-//! `--visual-check`가 실제 앱을 녹화, 일시정지, 정지, 저장까지 몰고 가며 화면을 찍는다.
+//! `--visual-check`가 실제 앱을 녹화, 정지, 편집, 저장, 다시 편집까지 몰고 가며 화면을 찍는다.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
+use quickcam_core::estimate::mp4_dimensions;
+use quickcam_core::inspect;
+use quickcam_core::plan::SavePlan;
 use quickcam_win::{Rect, input, screen};
 
 use crate::bar::BarAction;
 use crate::recorder_app::QuickCam;
 use crate::save_view::Stage;
+use crate::theme;
 
 #[derive(Clone)]
 pub struct Check {
@@ -69,9 +73,53 @@ pub struct Script {
     checks: Checks,
     step: usize,
     since: Instant,
+    /// 편집기가 처음 뜬 때의 프레임 수.
+    frames: usize,
+    /// 저장할 영상의 계획 길이(ms), FPS, mp4 크기.
+    planned: (u64, u32, (u32, u32)),
 }
 
 const DONE: usize = 100;
+
+/// 제목 줄을 눌러 창을 맨 앞에 둔다. 화면 안쪽은 건드리지 않는다.
+fn activate(app: &QuickCam) {
+    if let Some(window) = app.hwnd().and_then(screen::window_rect) {
+        input::move_cursor(window.x + window.width / 2, window.y + 12);
+        input::left_button(true);
+        input::left_button(false);
+    }
+}
+
+fn resize(app: &QuickCam, size: egui::Vec2) {
+    let Some(hwnd) = app.hwnd() else {
+        return;
+    };
+    let Some(window) = screen::window_rect(hwnd) else {
+        return;
+    };
+    let scale = app.context().pixels_per_point();
+    let screen_area = screen::virtual_screen();
+    screen::place_window(
+        hwnd,
+        Rect {
+            x: screen_area.x,
+            y: screen_area.y,
+            width: ((size.x * scale) as i32).min(screen_area.width.max(window.width)),
+            height: ((size.y * scale) as i32).min(screen_area.height.max(window.height)),
+        },
+    );
+}
+
+/// 창 안쪽이 편집기의 가장 작은 크기 이상인지.
+fn editor_fits(app: &QuickCam) -> (bool, Option<egui::Vec2>) {
+    let inner = app
+        .context()
+        .input(|input| input.viewport().inner_rect.map(|rect| rect.size()));
+    let fits = inner.is_some_and(|size| {
+        size.x >= theme::EDITOR_MIN_SIZE.x - 1.0 && size.y >= theme::EDITOR_MIN_SIZE.y - 1.0
+    });
+    (fits, inner)
+}
 
 impl Script {
     pub fn new(folder: PathBuf, checks: Checks) -> Self {
@@ -80,6 +128,8 @@ impl Script {
             checks,
             step: 0,
             since: Instant::now(),
+            frames: 0,
+            planned: (0, 1, (0, 0)),
         }
     }
 
@@ -166,8 +216,51 @@ impl Script {
                 app.bar_action(BarAction::Resume);
                 self.next();
             }
-            4 if self.waited(2000) => {
-                self.picture(app, "app-save.png", false);
+            4 if self.waited(2500) => {
+                self.picture(app, "app-edit.png", false);
+                let count = app
+                    .editor()
+                    .map_or(0, |editor| editor.project().frames.len());
+                self.frames = count;
+                let fits = editor_fits(app);
+                record(
+                    &self.checks,
+                    "실제 앱: 정지하면 편집기가 뜨고 최소 크기 이상",
+                    count > 1 && fits.0,
+                    format!("프레임 {count}장, 창 {:?}", fits.1),
+                );
+                activate(app);
+                self.next();
+            }
+            5 if self.waited(500) => {
+                input::press_key(input::DELETE);
+                self.next();
+            }
+            6 if self.waited(1000) => {
+                self.picture(app, "app-edit-deleted.png", false);
+                let (count, planned) = app.editor().map_or((0, (0, 1, (0, 0))), |editor| {
+                    let project = editor.project();
+                    let (width, height) = project.output_size();
+                    let planned = (
+                        SavePlan::new(project).total_us / 1000,
+                        project.fps,
+                        mp4_dimensions(width, height),
+                    );
+                    (project.frames.len(), planned)
+                });
+                self.planned = planned;
+                record(
+                    &self.checks,
+                    "실제 앱: Delete 키로 1장 지우기",
+                    count + 1 == self.frames,
+                    format!("{}장 → {count}장", self.frames),
+                );
+                // 처음 초점은 「저장」이다.
+                input::press_key(input::ENTER);
+                self.next();
+            }
+            7 if self.waited(1500) => {
+                self.picture(app, "app-edit-save.png", false);
                 let path = self.folder.join("app-saved.mp4");
                 match app.session() {
                     Some(session) => session.save(path),
@@ -175,7 +268,7 @@ impl Script {
                 }
                 self.next();
             }
-            5 => {
+            8 => {
                 let stage = app.session().map(|session| session.model.stage.clone());
                 let outcome = match stage {
                     Some(Stage::Saved(name)) => Some((true, name)),
@@ -187,19 +280,100 @@ impl Script {
                 if let Some((passed, note)) = outcome {
                     record(
                         &self.checks,
-                        "실제 앱의 녹화, 일시정지, 정지, mp4 저장",
+                        "실제 앱의 녹화, 일시정지, 정지, 편집, mp4 저장",
                         passed,
                         note,
+                    );
+                    let saved = self.matches_plan();
+                    record(
+                        &self.checks,
+                        "실제 앱: 저장한 mp4가 편집 결과와 같다",
+                        saved.is_ok(),
+                        saved.map_or_else(|error| format!("{error:#}"), |note| note),
                     );
                     self.next();
                 }
             }
-            6 if self.waited(800) => {
+            9 if self.waited(800) => {
                 self.picture(app, "app-saved.png", false);
+                app.edit_again();
+                self.next();
+            }
+            10 if self.waited(1500) => {
+                self.picture(app, "app-edit-back.png", false);
+                self.kept(
+                    app,
+                    "실제 앱: 「편집」으로 돌아와도 편집과 되돌리기 이력이 남는다",
+                );
+                resize(app, theme::EDITOR_MIN_SIZE * 0.5);
+                self.next();
+            }
+            11 if self.waited(800) => {
+                self.picture(app, "app-edit-small.png", false);
+                let fits = editor_fits(app);
+                record(
+                    &self.checks,
+                    "18 실제 앱: 편집기 창은 최소 크기보다 작아지지 않는다",
+                    fits.0,
+                    format!("{:?}", fits.1),
+                );
+                resize(app, egui::vec2(4000.0, 4000.0));
+                self.next();
+            }
+            12 if self.waited(800) => {
+                self.picture(app, "app-edit-large.png", false);
+                self.kept(app, "18 실제 앱: 창 크기를 바꿔도 편집이 남는다");
+                activate(app);
+                self.next();
+            }
+            13 if self.waited(500) => {
+                input::press_key(input::DELETE);
+                self.next();
+            }
+            14 if self.waited(500) => {
+                input::press_key(input::ESCAPE);
+                self.next();
+            }
+            15 if self.waited(800) => {
+                self.picture(app, "app-edit-confirm.png", false);
+                let asked = app.editor().is_some_and(|editor| editor.is_confirming());
+                record(
+                    &self.checks,
+                    "실제 앱: 저장 뒤 고치고 Esc를 누르면 버릴지 묻는다",
+                    asked,
+                    "",
+                );
                 self.finish(app);
             }
             _ => {}
         }
+    }
+
+    fn kept(&self, app: &QuickCam, name: &str) {
+        let state = app
+            .editor()
+            .map(|editor| (editor.project().frames.len(), editor.can_undo()));
+        record(
+            &self.checks,
+            name,
+            state == Some((self.frames.saturating_sub(1), true)),
+            format!("{state:?}"),
+        );
+    }
+
+    fn matches_plan(&self) -> Result<String> {
+        let (planned_ms, fps, size) = self.planned;
+        let info = inspect::mp4(&self.folder.join("app-saved.mp4"))?;
+        let slack = 2000 / u64::from(fps.max(1)) + 1;
+        let note = format!(
+            "계획 {planned_ms}ms {size:?}, 파일 {}ms {:?}",
+            info.duration_ms, info.size
+        );
+        ensure!(
+            info.duration_ms.abs_diff(planned_ms) <= slack && info.size == Some(size),
+            "{note}"
+        );
+        Ok(note)
     }
 
     fn finish(&mut self, app: &mut QuickCam) {
