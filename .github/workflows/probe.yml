@@ -23,8 +23,6 @@ jobs:
       - run: choco install ffmpeg -y --no-progress
       - run: |
           Get-PnpDevice -Class AudioEndpoint, MEDIA | Format-Table -AutoSize Status, Class, FriendlyName
-          Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Audio" -ErrorAction SilentlyContinue | Format-List
-          query session
       - run: cargo build --release --locked -p quickcam
       - run: |
           New-Item -ItemType Directory -Force out\probe | Out-Null
