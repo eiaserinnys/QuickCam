@@ -1,0 +1,115 @@
+name: windows
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # 설치한 PC에 VC++ 재배포 패키지가 없어도 켜지게 CRT를 함께 묶는다.
+  RUSTFLAGS: -C target-feature=+crt-static
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+
+      - name: 시험
+        run: cargo test --workspace --locked
+
+      - name: 릴리스 빌드
+        run: cargo build --release --locked -p quickcam
+
+      - name: selftest
+        timeout-minutes: 5
+        run: ./scripts/selftest.ps1 -Out out\selftest
+
+      - name: visual-check
+        if: success() || failure()
+        timeout-minutes: 8
+        run: ./scripts/visual-check/run.ps1 -Out out\shots
+
+      - uses: taiki-e/install-action@v2
+        if: success() || failure()
+        with:
+          tool: cargo-deny
+
+      - name: 라이선스 검사
+        if: success() || failure()
+        run: cargo deny --locked check licenses
+
+      - name: 설치본과 휴대용 zip
+        if: success() || failure()
+        run: |
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages |
+            Where-Object name -eq "quickcam" | ForEach-Object version
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" installer\quickcam.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC 실패" }
+          New-Item -ItemType Directory -Force out\portable\QuickCam | Out-Null
+          Copy-Item target\release\quickcam.exe, LICENSE, THIRD_PARTY_NOTICES.md out\portable\QuickCam
+          Compress-Archive -Path out\portable\QuickCam -DestinationPath "dist\QuickCam-$version-portable.zip"
+          Get-ChildItem dist
+
+      - name: 설치본 설치와 실행
+        if: success() || failure()
+        timeout-minutes: 3
+        run: |
+          $setup = (Get-ChildItem dist\QuickCam-Setup-*.exe).FullName
+          ./scripts/installed-smoke.ps1 -Setup $setup
+
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: installer
+          path: dist/
+
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: selftest
+          path: |
+            out/selftest/
+            !out/selftest/project/
+
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: shots
+          path: out/shots/
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: dist
+      - name: v<판> 태그가 없으면 릴리스
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 |
+            jq -r '.packages[] | select(.name == "quickcam") | .version')
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+            echo "v$version 태그가 이미 있습니다"
+            exit 0
+          fi
+          gh release create "v$version" \
+            "dist/QuickCam-Setup-$version.exe" "dist/QuickCam-$version-portable.zip" \
+            --target "$GITHUB_SHA" --title "퀵캠 $version" \
+            --notes "설치는 QuickCam-Setup-$version.exe를 받아 실행합니다. 서명하지 않아 SmartScreen 안내가 뜨면 「추가 정보」에서 「실행」을 누릅니다."
