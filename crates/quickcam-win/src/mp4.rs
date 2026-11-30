@@ -1,6 +1,6 @@
 //! Media Foundation Sink Writer로 mp4(H.264와 AAC)를 쓴다.
-//! 녹화 FPS의 칸마다 그 순간의 그림을 길이와 함께 보낸다. `WriteSample`은 인코더가 밀리면
-//! 막히므로 대기 중인 그림이 쌓이지 않는다. 방식은 winshotx(MIT)의 Sink Writer를 참고했다.
+//! 그림마다 시각과 길이를 함께 보낸다. `WriteSample`은 인코더가 밀리면 막히므로 대기 중인
+//! 그림이 쌓이지 않는다. 방식은 winshotx(MIT)의 Sink Writer를 참고했다.
 
 use std::path::Path;
 
@@ -11,16 +11,16 @@ use quickcam_core::estimate::{MP4_AUDIO_BITRATE, mp4_dimensions, mp4_video_bitra
 use quickcam_core::plan::SavePlan;
 use quickcam_core::project::Project;
 use windows::Win32::Media::MediaFoundation::{
-    IMFAttributes, IMFMediaBuffer, IMFMediaType, IMFSinkWriter, MF_MT_AUDIO_AVG_BYTES_PER_SECOND,
-    MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_BLOCK_ALIGNMENT, MF_MT_AUDIO_NUM_CHANNELS,
-    MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_AVG_BITRATE, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_RATE,
-    MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_MPEG2_PROFILE,
-    MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE, MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS,
-    MF_TRANSCODE_CONTAINERTYPE, MF_VERSION, MFAudioFormat_AAC, MFAudioFormat_PCM,
-    MFCreateAttributes, MFCreateMediaType, MFCreateMemoryBuffer, MFCreateSample,
-    MFCreateSinkWriterFromURL, MFMediaType_Audio, MFMediaType_Video, MFSTARTUP_FULL, MFShutdown,
-    MFStartup, MFTranscodeContainerType_MPEG4, MFVideoFormat_H264, MFVideoFormat_RGB32,
-    MFVideoInterlace_Progressive, eAVEncH264VProfile_Main,
+    CODECAPI_AVEncMPVDefaultBPictureCount, IMFAttributes, IMFMediaBuffer, IMFMediaType,
+    IMFSinkWriter, MF_MT_AUDIO_AVG_BYTES_PER_SECOND, MF_MT_AUDIO_BITS_PER_SAMPLE,
+    MF_MT_AUDIO_BLOCK_ALIGNMENT, MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND,
+    MF_MT_AVG_BITRATE, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE,
+    MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_MPEG2_PROFILE, MF_MT_PIXEL_ASPECT_RATIO,
+    MF_MT_SUBTYPE, MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, MF_TRANSCODE_CONTAINERTYPE, MF_VERSION,
+    MFAudioFormat_AAC, MFAudioFormat_PCM, MFCreateAttributes, MFCreateMediaType,
+    MFCreateMemoryBuffer, MFCreateSample, MFCreateSinkWriterFromURL, MFMediaType_Audio,
+    MFMediaType_Video, MFSTARTUP_FULL, MFShutdown, MFStartup, MFTranscodeContainerType_MPEG4,
+    MFVideoFormat_H264, MFVideoFormat_RGB32, MFVideoInterlace_Progressive, eAVEncH264VProfile_Main,
 };
 use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
 use windows::core::{GUID, HSTRING};
@@ -56,7 +56,6 @@ fn encode(
     let sound = project.read_audio(dir)?;
     let source = project.output_size();
     let (width, height) = mp4_dimensions(source.0, source.1);
-    let fps = u64::from(project.fps.max(1));
     let format = project.audio.as_ref().map(|audio| audio.format());
     let video = Video {
         width,
@@ -69,67 +68,48 @@ fn encode(
         .or_else(|_| Writer::open(out, video, format, false))
         .context("mp4 인코더를 열지 못했습니다")?;
 
-    let slots = ((plan.total_us * fps + 500_000) / 1_000_000).max(1);
-    let mut shown = 0;
-    let mut picture: Option<(usize, IMFMediaBuffer)> = None;
-    // 아직 쓰지 않은 소리. `queued`는 여기까지 담은 출력 프레임 수다.
+    // 프레임의 시각을 그대로 쓴다. 긴 프레임은 녹화 FPS 간격으로 나눠 보내야 소리와 번갈아
+    // 쓸 수 있고, 마지막 조각이 간격의 절반보다 짧으면 앞 조각에 붙인다.
+    let interval = 1_000_000 / u64::from(project.fps.max(1));
     let mut pending: Vec<i16> = Vec::new();
-    let mut queued = 0;
     let mut written = 0;
-    for slot in 0..slots {
-        // 칸의 가운데에서 보이는 프레임을 고른다.
-        let middle = (2 * slot + 1) * 500_000 / fps;
-        while plan
-            .frames
-            .get(shown + 1)
-            .is_some_and(|next| next.start_us <= middle)
-        {
-            shown += 1;
-        }
-        let buffer = match &picture {
-            Some((index, buffer)) if *index == shown => buffer.clone(),
-            _ => {
-                let rgb = project.read_frame(dir, plan.frames[shown].source)?;
-                let pixels = bgra_bottom_up(
-                    &rgb,
-                    (source.0 as usize, source.1 as usize),
-                    (width as usize, height as usize),
-                );
-                let buffer = media_buffer(&pixels)?;
-                picture = Some((shown, buffer.clone()));
-                buffer
-            }
-        };
-        progress(slot as usize, slots as usize);
-        let time = |slot: u64| (slot * 10_000_000 / fps) as i64;
-        writer.write(
-            writer.video,
-            &buffer,
-            time(slot),
-            time(slot + 1) - time(slot),
-        )?;
-
-        // 소리는 그림과 같은 만큼씩 번갈아 써야 Sink Writer가 한쪽을 기다리며 막히지 않는다.
-        if let (Some(format), Some(stream)) = (format, writer.audio) {
-            let end_us = (slot + 1) * 1_000_000 / fps;
-            while plan
-                .frames
-                .get(queued)
-                .is_some_and(|frame| frame.start_us < end_us)
-            {
-                pending.extend(plan.frame_audio(project, queued, &sound));
-                queued += 1;
-            }
-            let until = if slot + 1 == slots {
-                usize::MAX
+    let total = plan.frames.len();
+    for (index, planned) in plan.frames.iter().enumerate() {
+        progress(index, total);
+        let rgb = project.read_frame(dir, planned.source)?;
+        let picture = media_buffer(&bgra_bottom_up(
+            &rgb,
+            (source.0 as usize, source.1 as usize),
+            (width as usize, height as usize),
+        ))?;
+        pending.extend(plan.frame_audio(project, index, &sound));
+        let end = planned.start_us + planned.duration_us;
+        let mut at = planned.start_us;
+        while at < end {
+            let next = if end - at < interval * 3 / 2 {
+                end
             } else {
-                format.frames_at(end_us)
+                at + interval
             };
-            written += writer.write_audio(stream, format, &mut pending, written, until)?;
+            writer.write(
+                writer.video,
+                &picture,
+                at as i64 * 10,
+                (next - at) as i64 * 10,
+            )?;
+            // 소리를 그림과 같은 만큼씩 써야 Sink Writer가 한쪽을 기다리며 막히지 않는다.
+            if let (Some(format), Some(stream)) = (format, writer.audio) {
+                let until = format.frames_at(next);
+                written += writer.write_audio(stream, format, &mut pending, written, until)?;
+            }
+            at = next;
         }
     }
+    if let (Some(format), Some(stream)) = (format, writer.audio) {
+        writer.write_audio(stream, format, &mut pending, written, usize::MAX)?;
+    }
     unsafe { writer.sink.Finalize() }.context("mp4를 마무리하지 못했습니다")?;
-    progress(slots as usize, slots as usize);
+    progress(total, total);
     Ok(())
 }
 
@@ -203,7 +183,12 @@ impl Writer {
                 video,
                 &[(MF_MT_DEFAULT_STRIDE, stride as u32)],
             )?;
-            sink.SetInputMediaType(video_stream, &raw, None)?;
+            // B 프레임이 있으면 MP4 Sink가 영상 첫 시각을 한 프레임 늦춰 소리보다 밀린다.
+            let mut parameters: Option<IMFAttributes> = None;
+            MFCreateAttributes(&mut parameters, 1)?;
+            let parameters = parameters.context("속성을 만들지 못했습니다")?;
+            parameters.SetUINT32(&CODECAPI_AVEncMPVDefaultBPictureCount, 0)?;
+            sink.SetInputMediaType(video_stream, &raw, &parameters)?;
 
             let audio_stream = match audio {
                 Some(format) => {

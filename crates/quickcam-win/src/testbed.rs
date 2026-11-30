@@ -262,8 +262,8 @@ pub fn show_flashes(area: Rect, tones: &[Tone], length_us: u64) -> Result<(Vec<u
     let sound = thread::spawn(move || play(&schedule, length_us));
     let mut painted = Vec::new();
     for tone in tones {
-        // 그린 것이 화면에 나가기까지 반 프레임쯤 걸린다.
-        wait_until(tone.at_us.saturating_sub(8_000));
+        // 그리기부터 화면에 나가기까지(`DwmFlush`가 돌아올 때까지) CI 러너에서 24ms쯤 걸린다.
+        wait_until(tone.at_us.saturating_sub(24_000));
         PAINT.set(Paint::Flash(true));
         repaint(hwnd);
         let _ = unsafe { DwmFlush() };
