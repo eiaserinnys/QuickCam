@@ -8,6 +8,10 @@ use quickcam_core::project::{AudioMeta, FrameEntry, Project, ProjectWriter};
 use quickcam_win::mp4;
 
 pub fn run(folder: &Path) -> Result<()> {
+    std::fs::write(
+        folder.join("loopback.txt"),
+        quickcam_win::testbed::probe_loopback()?,
+    )?;
     let work = folder.join("probe-project");
     let mut writer = ProjectWriter::create(&work, 640, 360, 30)?;
     let black = vec![0u8; 640 * 360 * 3];

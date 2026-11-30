@@ -374,3 +374,86 @@ pub fn outer_rect(hwnd: isize) -> Option<Rect> {
     unsafe { GetWindowRect(screen::handle(hwnd), &mut rect) }.ok()?;
     Some(Rect::from_win32(rect))
 }
+
+/// 임시: 기본 출력의 루프백과 모든 녹음 장치가 시험음을 받는지 본다.
+pub fn probe_loopback() -> Result<String> {
+    use wasapi::DeviceCollection;
+    initialize_mta().ok()?;
+    let mut text = String::new();
+    let enumerator = DeviceEnumerator::new()?;
+    let mut sources: Vec<(String, wasapi::Device)> = vec![(
+        "loopback default".into(),
+        enumerator.get_default_device(Direction::Render)?,
+    )];
+    for direction in [Direction::Render, Direction::Capture] {
+        let list: DeviceCollection = enumerator.get_device_collection(direction)?;
+        for index in 0..list.get_nbr_devices()? {
+            let device = list.get_device_at_index(index)?;
+            sources.push((
+                format!("{direction:?} {}", device.get_friendlyname()?),
+                device,
+            ));
+        }
+    }
+    for (name, device) in sources {
+        let result: Result<String> = (|| {
+            let mut client = device.get_iaudioclient()?;
+            let mix = client.get_mixformat()?;
+            let wave = WaveFormat::new(16, 16, SampleType::Int, 48_000, 2, None);
+            client.initialize_client(
+                &wave,
+                Direction::Capture,
+                StreamMode::PollingShared {
+                    autoconvert: true,
+                    buffer_duration_hns: 2_000_000,
+                },
+                None,
+            )?;
+            let reader = client.get_audiocaptureclient()?;
+            client.start_stream()?;
+            let first = now_us() + 500_000;
+            let tones = [
+                Tone {
+                    at_us: first,
+                    frequency: 800.0,
+                },
+                Tone {
+                    at_us: first + 500_000,
+                    frequency: 1000.0,
+                },
+            ];
+            let sound = thread::spawn(move || play(&tones, 100_000));
+            let (mut peak, mut packets, mut silent, mut frames) = (0u16, 0u32, 0u32, 0u64);
+            let mut stamps = Vec::new();
+            while now_us() < first + 1_200_000 {
+                while let Some(count) = reader.get_next_packet_size()?.filter(|&c| c > 0) {
+                    let mut bytes = vec![0u8; count as usize * 4];
+                    let (read, info) = reader.read_from_device(&mut bytes)?;
+                    packets += 1;
+                    silent += u32::from(info.flags.silent);
+                    frames += u64::from(read);
+                    if stamps.len() < 3 {
+                        stamps.push((info.timestamp / 10) as i64 - now_us() as i64);
+                    }
+                    for pair in bytes.chunks_exact(2) {
+                        peak = peak.max(i16::from_le_bytes([pair[0], pair[1]]).unsigned_abs());
+                    }
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+            client.stop_stream()?;
+            let played = sound.join().map_err(|_| anyhow::anyhow!("play"))??;
+            Ok(format!(
+                "mix {}Hz {}ch peak={peak} packets={packets} silent={silent} frames={frames} stamp-now={stamps:?} loud_written={}",
+                mix.get_samplespersec(),
+                mix.get_nchannels(),
+                played.loud_frames
+            ))
+        })();
+        text.push_str(&format!(
+            "{name}: {}\n",
+            result.unwrap_or_else(|e| format!("{e:#}"))
+        ));
+    }
+    Ok(text)
+}

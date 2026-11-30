@@ -21,11 +21,15 @@ jobs:
           shared-key: measure
       - uses: LABSN/sound-ci-helpers@9df0c7029878c4491796f328e463bb45a6e9979e
       - run: choco install ffmpeg -y --no-progress
+      - run: |
+          Get-PnpDevice -Class AudioEndpoint, MEDIA | Format-Table -AutoSize Status, Class, FriendlyName
+          Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Audio" -ErrorAction SilentlyContinue | Format-List
+          query session
       - run: cargo build --release --locked -p quickcam
       - run: |
           New-Item -ItemType Directory -Force out\probe | Out-Null
           $folder = (Resolve-Path out\probe).Path
-          foreach ($what in "probe", "sound") {
+          foreach ($what in @("probe")) {
             $p = Start-Process target\release\quickcam.exe -ArgumentList "--measure", "`"$folder`"", $what -PassThru -RedirectStandardError "$folder\$what.stderr.txt"
             $null = $p.Handle
             if (-not $p.WaitForExit(120000)) { $p.Kill() }
@@ -33,6 +37,7 @@ jobs:
             Get-Content "$folder\$what.stderr.txt"
           }
           Get-Content "$folder\sound-flashes.json"
+          Get-Content "$folder\loopback.txt"
           @'
           import sys, pathlib
           sys.path.insert(0, "scripts/measure")
