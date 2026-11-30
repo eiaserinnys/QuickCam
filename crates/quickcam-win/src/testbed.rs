@@ -411,6 +411,13 @@ pub fn probe_loopback() -> Result<String> {
             )?;
             let reader = client.get_audiocaptureclient()?;
             client.start_stream()?;
+            let meter: windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation = unsafe {
+                DeviceEnumerator::new()?
+                    .get_default_device(Direction::Render)?
+                    .as_immdevice()
+                    .Activate(CLSCTX_ALL, None)?
+            };
+            let mut meter_peak = 0.0_f32;
             let first = now_us() + 500_000;
             let tones = [
                 Tone {
@@ -426,6 +433,7 @@ pub fn probe_loopback() -> Result<String> {
             let (mut peak, mut packets, mut silent, mut frames) = (0u16, 0u32, 0u32, 0u64);
             let mut stamps = Vec::new();
             while now_us() < first + 1_200_000 {
+                meter_peak = meter_peak.max(unsafe { meter.GetPeakValue() }?);
                 while let Some(count) = reader.get_next_packet_size()?.filter(|&c| c > 0) {
                     let mut bytes = vec![0u8; count as usize * 4];
                     let (read, info) = reader.read_from_device(&mut bytes)?;
@@ -444,7 +452,7 @@ pub fn probe_loopback() -> Result<String> {
             client.stop_stream()?;
             let played = sound.join().map_err(|_| anyhow::anyhow!("play"))??;
             Ok(format!(
-                "mix {}Hz {}ch peak={peak} packets={packets} silent={silent} frames={frames} stamp-now={stamps:?} loud_written={}",
+                "mix {}Hz {}ch meter={meter_peak} peak={peak} packets={packets} silent={silent} frames={frames} stamp-now={stamps:?} loud_written={}",
                 mix.get_samplespersec(),
                 mix.get_nchannels(),
                 played.loud_frames

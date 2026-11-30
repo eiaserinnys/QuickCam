@@ -19,6 +19,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: measure
+          cache-on-failure: true
       - uses: LABSN/sound-ci-helpers@9df0c7029878c4491796f328e463bb45a6e9979e
       - run: choco install ffmpeg -y --no-progress
       - run: |
@@ -27,26 +28,48 @@ jobs:
       - run: |
           New-Item -ItemType Directory -Force out\probe | Out-Null
           $folder = (Resolve-Path out\probe).Path
-          foreach ($what in @("probe")) {
-            $p = Start-Process target\release\quickcam.exe -ArgumentList "--measure", "`"$folder`"", $what -PassThru -RedirectStandardError "$folder\$what.stderr.txt"
+          function Loop($label) {
+            $p = Start-Process target\release\quickcam.exe -ArgumentList "--measure", "`"$folder`"", "probe" -PassThru -RedirectStandardError "$folder\$label.stderr.txt"
             $null = $p.Handle
             if (-not $p.WaitForExit(120000)) { $p.Kill() }
-            "$what exit $($p.ExitCode)"
-            Get-Content "$folder\$what.stderr.txt"
+            "== $label exit $($p.ExitCode)"
+            Get-Content "$folder\$label.stderr.txt"
+            Get-Content "$folder\loopback.txt"
           }
-          Get-Content "$folder\sound-flashes.json"
-          Get-Content "$folder\loopback.txt"
-          @'
-          import sys, pathlib
-          sys.path.insert(0, "scripts/measure")
-          import analyze
-          folder = pathlib.Path(sys.argv[1])
-          for name in ("probe-audio", "probe-silent", "probe-dense", "sound"):
-              path = folder / f"{name}.mp4"
-              print(name, [round(t) for t in analyze.flash_onsets(path)])
-          print(analyze.volume(folder / "sound.mp4"))
-          '@ | Set-Content probe.py
-          python probe.py $folder
+          Loop "vbcable"
+          $store = "SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+          foreach ($root in "HKLM:", "HKCU:") {
+            "== $root consent before"
+            Get-ItemProperty "$root\$store", "$root\$store\NonPackaged" -ErrorAction SilentlyContinue | Select-Object Value, PSPath | Format-List
+            foreach ($key in "$root\$store", "$root\$store\NonPackaged") {
+              New-Item $key -Force -ErrorAction SilentlyContinue | Out-Null
+              Set-ItemProperty $key -Name Value -Value "Allow"
+            }
+          }
+          Restart-Service audiosrv -Force
+          Start-Sleep 5
+          Loop "vbcable-consent"
+          try {
+            $zip = "$env:RUNNER_TEMP\scream.zip"
+            Invoke-WebRequest "https://github.com/duncanthrax/scream/releases/download/4.0/Scream4.0.zip" -OutFile $zip
+            (Get-FileHash $zip).Hash
+            Expand-Archive $zip "$env:RUNNER_TEMP\scream" -Force
+            $inf = Get-ChildItem "$env:RUNNER_TEMP\scream" -Recurse -Filter Scream.inf | Where-Object FullName -match "x64" | Select-Object -First 1
+            $cat = Get-ChildItem $inf.DirectoryName -Filter *.cat | Select-Object -First 1
+            $signature = Get-AuthenticodeSignature $cat.FullName
+            "scream signature $($signature.Status) $($signature.SignerCertificate.Subject)"
+            Export-Certificate -Cert $signature.SignerCertificate -FilePath "$env:RUNNER_TEMP\scream.cer" | Out-Null
+            Import-Certificate "$env:RUNNER_TEMP\scream.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+            $devcon = "D:\a\_actions\LABSN\sound-ci-helpers\9df0c7029878c4491796f328e463bb45a6e9979e\windows\devcon.exe"
+            & $devcon remove VBAudioVACWDM
+            $install = Start-Process $devcon -ArgumentList "install", "`"$($inf.FullName)`"", "*Scream" -PassThru -NoNewWindow
+            if (-not $install.WaitForExit(90000)) { $install.Kill(); "devcon timeout" }
+            Restart-Service audiosrv -Force
+            Start-Sleep 5
+            Get-PnpDevice -Class AudioEndpoint, MEDIA | Format-Table -AutoSize Status, Class, FriendlyName
+            Loop "scream"
+          } catch { "scream failed: $_" }
+          exit 0
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
